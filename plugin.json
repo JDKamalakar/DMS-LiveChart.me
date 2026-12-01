@@ -4,6 +4,7 @@
     "description": "Displays LiveChart anime schedule data. Inspects local browser cookies (Firefox/Zen/Chrome) to sync watchlist.",
     "category": "utilities",
     "version": "3.0.1",
+    "requires_dms": ">=2.0.0",
     "author": "JDKamalakar",
     "icon": "view_timeline",
     "type": "widget",

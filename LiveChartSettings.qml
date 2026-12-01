@@ -58,7 +58,7 @@ PluginSettings {
         spacing: Theme.spacingXS
         leftPadding: Theme.spacingM
 
-        DankIcon {
+        DIcon {
             name: iconName
             size: 16
             color: Theme.primary
@@ -119,7 +119,7 @@ PluginSettings {
                     color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.15)
                     Layout.alignment: Qt.AlignVCenter
 
-                    DankIcon {
+                    DIcon {
                         name: selectCard.iconName
                         size: 18
                         color: Theme.primary
@@ -146,7 +146,7 @@ PluginSettings {
                 }
             }
 
-            DankDropdown {
+            DDropdown {
                 id: dropdown
                 width: parent.width
                 options: selectCard.options.map(opt => (typeof opt === "object" ? opt.label : opt))
@@ -224,7 +224,7 @@ PluginSettings {
                 Layout.alignment: Qt.AlignVCenter
                 Behavior on color { ColorAnimation { duration: 150 } }
 
-                DankIcon {
+                DIcon {
                     name: toggleCard.iconName
                     size: 18
                     color: toggle.checked ? Theme.primary : Theme.surfaceVariantText
@@ -251,7 +251,7 @@ PluginSettings {
                 }
             }
 
-            DankToggle {
+            DToggle {
                 id: toggle
                 Layout.alignment: Qt.AlignVCenter
                 Component.onCompleted: toggleCard.loadValue()
@@ -305,7 +305,7 @@ PluginSettings {
                     color: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.15)
                     Layout.alignment: Qt.AlignVCenter
 
-                    DankIcon {
+                    DIcon {
                         name: intervalCard.iconName
                         size: 18
                         color: Theme.primary
@@ -374,7 +374,7 @@ PluginSettings {
                     }
                 }
 
-                DankDropdown {
+                DDropdown {
                     id: unitDropdown
                     Layout.fillWidth: true
                     options: ["Minutes", "Hours"]
@@ -747,7 +747,7 @@ PluginSettings {
                                                 height: 18
                                                 Layout.alignment: Qt.AlignVCenter
 
-                                                DankIcon {
+                                                DIcon {
                                                     name: modelData.icon
                                                     size: 18
                                                     color: !statusPill.isVisible ? Theme.surfaceVariantText : (modelData.accent || Theme.primary)
@@ -775,7 +775,7 @@ PluginSettings {
                                                     : Theme.withAlpha(modelData.accent || Theme.primary, 0.20)
                                                 Behavior on color { ColorAnimation { duration: 150 } }
 
-                                                DankIcon {
+                                                DIcon {
                                                     name: !statusPill.isVisible ? "visibility_off" : "visibility"
                                                     size: 15
                                                     color: !statusPill.isVisible ? Theme.surfaceVariantText : (modelData.accent || Theme.primary)
@@ -804,7 +804,7 @@ PluginSettings {
                                             onPressed: (m) => ripStatusPill.trigger(m.x, m.y)
                                         }
 
-                                        DankRipple {
+                                        DRipple {
                                             id: ripStatusPill
                                             anchors.fill: parent
                                             cornerRadius: root.innerR
@@ -950,7 +950,7 @@ PluginSettings {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: Theme.spacingXS
 
-                        DankIcon {
+                        DIcon {
                             name: "extension"
                             size: 16
                             color: Theme.primary
@@ -966,7 +966,7 @@ PluginSettings {
                         }
                     }
 
-                    DankIcon {
+                    DIcon {
                         anchors.right: parent.right
                         anchors.rightMargin: Theme.spacingM
                         anchors.verticalCenter: parent.verticalCenter
@@ -1123,7 +1123,7 @@ PluginSettings {
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: Theme.spacingS
 
-                            DankIcon {
+                            DIcon {
                                 name: "history"
                                 size: Theme.iconSize || 20
                                 color: Theme.primary
@@ -1160,7 +1160,7 @@ PluginSettings {
                                 }
                             }
 
-                            DankIcon {
+                            DIcon {
                                 name: "expand_more"
                                 size: Theme.iconSize || 20
                                 color: Theme.surfaceVariantText
