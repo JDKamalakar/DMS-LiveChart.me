@@ -5,6 +5,7 @@ import QtQuick.Effects
 
 import qs.Common
 import qs.Widgets
+import qs.DCommon.Widgets
 
 Item {
     id: scheduleUI
@@ -63,7 +64,7 @@ Item {
                         Behavior on border.color { ColorAnimation { duration: 150 } }
                     }
 
-                    DankRipple {
+                    DRipple {
                         id: iconRipple
                         cornerRadius: 20
                         rippleColor: Theme.primary
@@ -150,7 +151,7 @@ Item {
                         Behavior on color { ColorAnimation { duration: 150 } }
                         Behavior on border.color { ColorAnimation { duration: 150 } }
                         
-                        DankRipple {
+                        DRipple {
                             id: navRipple
                             cornerRadius: isTodayAtDefault ? (parent.height / 2) : (isFirst || isLast ? Theme.cornerRadius : Math.min(4, Theme.cornerRadius))
                             rippleColor: Theme.primary
@@ -204,8 +205,8 @@ Item {
                 }
             }
 
-            // Refresh Button using DankButton with Custom Animation
-            DankButton {
+            // Refresh Button using DButton with Custom Animation
+            DButton {
                 id: refreshButton
                 anchors.right: parent.right
                 anchors.rightMargin: Theme.spacingM
@@ -226,8 +227,8 @@ Item {
                     }
                 }
 
-                // Custom animated icon inside DankButton
-                DankIcon {
+                // Custom animated icon inside DButton
+                DIcon {
                     id: refreshIcon
                     name: "refresh"
                     size: 22
@@ -345,7 +346,7 @@ Item {
                         Behavior on color { ColorAnimation { duration: 150 } }
                         Behavior on border.color { ColorAnimation { duration: 150 } }
                         
-                        DankRipple {
+                        DRipple {
                             id: navRippleStandalone
                             cornerRadius: isTodayAtDefault ? (parent.height / 2) : (isFirst || isLast ? Theme.cornerRadius : Math.min(4, Theme.cornerRadius))
                             rippleColor: Theme.primary
@@ -478,7 +479,7 @@ Item {
         }
 
         // Schedule List Weekly Horizontal Grid
-        DankListView {
+        DListView {
             id: mainListView
             visible: !widgetRoot.isLoading && widgetRoot.scheduleData.length > 0
             width: parent.width
@@ -551,7 +552,7 @@ Item {
                             Behavior on color { ColorAnimation { duration: 150; easing.type: Theme.standardEasing } }
                         }
 
-                        DankRipple {
+                        DRipple {
                             id: headerRipple
                             cornerRadius: parent.radius
                             rippleColor: isToday ? Theme.buttonText : Theme.surfaceVariantText
@@ -562,7 +563,7 @@ Item {
                             anchors.centerIn: parent
                             spacing: Theme.spacingS
                             
-                            DankIcon {
+                            DIcon {
                                 name: "check"
                                 size: Theme.iconSizeSmall
                                 color: Theme.buttonText
@@ -606,7 +607,7 @@ Item {
                     }
 
                     // Shows Inner List
-                    DankListView {
+                    DListView {
                         id: innerListView
                         width: parent.width
                         height: parent.height - 40 - 16
@@ -834,7 +835,7 @@ Item {
                                     Behavior on color { ColorAnimation { duration: 150 } }
                                     Behavior on border.color { ColorAnimation { duration: 150 } }
 
-                                    DankRipple {
+                                    DRipple {
                                         id: cardRipple
                                         cornerRadius: parent.radius
                                         rippleColor: Theme.primary
@@ -958,7 +959,7 @@ Item {
                                                     }
 
                                                     // Default bookmark icon for "none" status if hovered (optional, fallback)
-                                                    DankIcon {
+                                                    DIcon {
                                                         visible: modelData.libraryStatus === "none" && !bookmarkMA.containsMouse
                                                         name: "bookmark-outline"
                                                         size: 20
@@ -967,7 +968,7 @@ Item {
                                                         anchors.centerIn: parent
                                                     }
 
-                                                    DankRipple {
+                                                    DRipple {
                                                         id: bookmarkRipple
                                                         cornerRadius: 12
                                                         rippleColor: Theme.primary
@@ -1091,7 +1092,7 @@ Item {
                                                         visible: modelData.watchLink !== ""
                                                         z: 10 // Ensure it's above cover click handler
 
-                                                        DankRipple {
+                                                        DRipple {
                                                             id: watchRipple
                                                             cornerRadius: parent.radius
                                                             rippleColor: Theme.primary
@@ -1130,7 +1131,7 @@ Item {
                                                             visible: watchIcon.source.toString() !== ""
                                                         }
 
-                                                        DankIcon {
+                                                        DIcon {
                                                             anchors.centerIn: parent
                                                             name: "link"
                                                             size: 16
@@ -1202,14 +1203,14 @@ Item {
                                         anchors.rightMargin: 12
                                         anchors.bottomMargin: 12
 
-                                        DankIcon {
+                                        DIcon {
                                             anchors.centerIn: parent
                                             name: "check"
                                             size: 14
                                             color: Theme.isDark ? Theme.primary : "black"
                                         }
 
-                                        DankRipple {
+                                        DRipple {
                                             id: markRipple
                                             cornerRadius: parent.radius
                                             rippleColor: Theme.primary
@@ -1235,10 +1236,10 @@ Item {
                                 } // Rectangle (cardRect)
                             } // Column (Show Column)
                         } // Item (Inner delegate)
-                    } // DankListView (Inner)
+                    } // DListView (Inner)
                 } // Column (Weekly column)
             } // Item (Weekly delegate)
-        } // DankListView (Weekly)
+        } // DListView (Weekly)
     }
 
     Loader {

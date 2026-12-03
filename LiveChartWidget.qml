@@ -1178,7 +1178,7 @@ PluginComponent {
                                 Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
                             }
 
-                            DankRipple {
+                            DRipple {
                                 id: iconRipple
                                 cornerRadius: 22
                                 rippleColor: Theme.primary
@@ -1300,7 +1300,7 @@ PluginComponent {
                                 Behavior on color { ColorAnimation { duration: 150 } }
                                 Behavior on border.color { ColorAnimation { duration: 150 } }
                                 
-                                DankRipple {
+                                DRipple {
                                     id: navRipple
                                     cornerRadius: isTodayAtDefault ? (parent.height / 2) : (isFirst || isLast ? Theme.cornerRadius : Math.min(4, Theme.cornerRadius))
                                     rippleColor: Theme.primary
@@ -1383,13 +1383,13 @@ PluginComponent {
                             Behavior on topRightRadius { enabled: true; NumberAnimation { duration: 600; easing.type: Easing.OutExpo } }
                             Behavior on bottomRightRadius { enabled: true; NumberAnimation { duration: 600; easing.type: Easing.OutExpo } }
 
-                            DankRipple {
+                            DRipple {
                                 id: conflictRipple
                                 cornerRadius: Theme.cornerRadius
                                 rippleColor: Theme.error
                             }
 
-                            DankIcon {
+                            DIcon {
                                 name: "warning"
                                 size: 20
                                 color: Theme.error
@@ -1451,7 +1451,7 @@ PluginComponent {
                             Behavior on topRightRadius { enabled: true; NumberAnimation { duration: 600; easing.type: Easing.OutExpo } }
                             Behavior on bottomRightRadius { enabled: true; NumberAnimation { duration: 600; easing.type: Easing.OutExpo } }
 
-                            DankRipple {
+                            DRipple {
                                 id: refreshRipple
                                 cornerRadius: refreshContainer.topLeftRadius
                                 rippleColor: Theme.primary
@@ -1474,7 +1474,7 @@ PluginComponent {
                                 }
                             }
 
-                            DankIcon {
+                            DIcon {
                                 id: refreshIcon
                                 name: "refresh"
                                 size: 22
@@ -1553,7 +1553,7 @@ PluginComponent {
                                 Behavior on color { ColorAnimation { duration: 150 } }
                                 Behavior on border.color { ColorAnimation { duration: 150 } }
                                 
-                                DankRipple {
+                                DRipple {
                                     id: navRippleStandalone
                                     cornerRadius: isTodayAtDefault ? (parent.height / 2) : (isFirst || isLast ? Theme.cornerRadius : Math.min(4, Theme.cornerRadius))
                                     rippleColor: Theme.primary
@@ -1824,7 +1824,7 @@ PluginComponent {
                                 anchors.margins: Theme.spacingL
                                 spacing: Theme.spacingM
 
-                                DankIcon {
+                                DIcon {
                                     name: "error"
                                     size: 64
                                     color: Theme.primary
@@ -1891,7 +1891,7 @@ PluginComponent {
                                                 elide: Text.ElideRight
                                             }
 
-                                            DankButton {
+                                            DButton {
                                                 id: copyBtn
                                                 width: 110
                                                 height: 38
@@ -1908,7 +1908,7 @@ PluginComponent {
                                                 Row {
                                                     anchors.centerIn: parent
                                                     spacing: 8
-                                                    DankIcon {
+                                                    DIcon {
                                                         id: copyBtnIcon
                                                         name: "content_copy"
                                                         size: 18
@@ -1957,7 +1957,7 @@ PluginComponent {
                 }
 
                 // Schedule List Weekly Horizontal Grid
-                DankListView {
+                DListView {
                     id: mainListView
                     visible: !root.isLoading && root.scheduleData.length > 0
                     width: parent.width
@@ -2063,7 +2063,7 @@ PluginComponent {
                                     Behavior on color { ColorAnimation { duration: 150; easing.type: Theme.standardEasing } }
                                 }
 
-                                DankRipple {
+                                DRipple {
                                     id: headerRipple
                                     cornerRadius: parent.radius
                                     rippleColor: isToday ? Theme.buttonText : Theme.surfaceVariantText
@@ -2074,7 +2074,7 @@ PluginComponent {
                                     anchors.centerIn: parent
                                     spacing: Theme.spacingS
                                     
-                                    DankIcon {
+                                    DIcon {
                                         name: "check"
                                         size: Theme.iconSizeSmall
                                         color: Theme.buttonText
@@ -2116,7 +2116,7 @@ PluginComponent {
                             }
 
                             // Shows Inner List
-                            DankListView {
+                            DListView {
                                 id: innerListView
                                 width: parent.width
                                 height: parent.height - 40 - 16
@@ -2442,7 +2442,7 @@ PluginComponent {
                                                 scale: isCardHovered ? 1.02 : 1.0
                                                 Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
 
-                                                DankRipple {
+                                                DRipple {
                                                     id: cardRipple
                                                     cornerRadius: parent.radius
                                                     rippleColor: Theme.primary
@@ -2553,7 +2553,7 @@ PluginComponent {
 
                                                           property string iconName: modelData.libraryStatus === "none" ? "unmarked" : modelData.libraryStatus
 
-                                                          DankIcon {
+                                                          DIcon {
                                                               id: statusIcon
                                                               name: {
                                                                   if (modelData.isInfoNote) return "info";
@@ -2583,7 +2583,7 @@ PluginComponent {
                                                           }
 
                                                           // Default bookmark icon for "none" status if hovered (optional, fallback)
-                                                          DankIcon {
+                                                          DIcon {
                                                               visible: !modelData.isInfoNote && modelData.libraryStatus === "none" && !bookmarkMA.containsMouse
                                                               name: "bookmark-outline"
                                                               size: 20
@@ -2592,7 +2592,7 @@ PluginComponent {
                                                               anchors.centerIn: parent
                                                           }
 
-                                                          DankRipple {
+                                                          DRipple {
                                                               id: bookmarkRipple
                                                               cornerRadius: 12
                                                               rippleColor: Theme.primary
@@ -2682,7 +2682,7 @@ PluginComponent {
                                                                           anchors.rightMargin: 6
                                                                           spacing: 5
 
-                                                                          DankIcon {
+                                                                          DIcon {
                                                                               name: "edit_note"
                                                                               size: 13
                                                                               color: Theme.primary
@@ -2752,7 +2752,7 @@ PluginComponent {
                                                                                   anchors.leftMargin: 8
                                                                                   anchors.rightMargin: 8
                                                                                   spacing: 8
-                                                                                  DankIcon {
+                                                                                  DIcon {
                                                                                       name: modelData.icon
                                                                                       size: 14
                                                                                       color: modelData.color
@@ -2849,7 +2849,7 @@ PluginComponent {
                                                                 anchors.fill: parent
                                                                 color: Theme.withAlpha(Theme.surfaceContainerHighest, 0.5)
                                                                 visible: !modelData.image || modelData.image === ""
-                                                                DankIcon {
+                                                                DIcon {
                                                                     anchors.centerIn: parent
                                                                     name: modelData.isInfoNote ? "event_busy" : "image"
                                                                     size: 28
@@ -2905,7 +2905,7 @@ PluginComponent {
                                                                 shadowVerticalOffset: 1.5
                                                             }
 
-                                                            DankRipple {
+                                                            DRipple {
                                                                 id: watchRipple
                                                                 cornerRadius: parent.radius
                                                                 rippleColor: Theme.primary
@@ -2928,7 +2928,7 @@ PluginComponent {
                                                                 }
                                                             }
 
-                                                            DankIcon {
+                                                            DIcon {
                                                                 anchors.centerIn: parent
                                                                 name: modelData.isInfoNote ? "info" : "link"
                                                                 size: 14
@@ -3127,7 +3127,7 @@ PluginComponent {
                                                 Behavior on color { ColorAnimation { duration: 150 } }
                                                 Behavior on border.color { ColorAnimation { duration: 150 } }
 
-                                                DankIcon {
+                                                DIcon {
                                                     anchors.centerIn: parent
                                                     name: markWatchedBtn.hasMultipleUnwatched ? "done_all" : "check"
                                                     size: markWatchedBtn.hasMultipleUnwatched ? 16 : 14
@@ -3136,7 +3136,7 @@ PluginComponent {
                                                         : (root.isDarkTheme ? Theme.primary : "black")
                                                 }
 
-                                                DankRipple {
+                                                DRipple {
                                                     id: markRipple
                                                     cornerRadius: parent.radius
                                                     rippleColor: Theme.primary
@@ -3166,10 +3166,10 @@ PluginComponent {
                                 } // Item (cardWrapper)
                                 } // Column (Show Column)
                             } // Item (Inner delegate)
-                        } // DankListView (Inner)
+                        } // DListView (Inner)
                     } // Column (Weekly column)
                 } // Item (Weekly delegate)
-            } // DankListView (Weekly)
+            } // DListView (Weekly)
         } // Column (Popout Main Column)
 
         } // Item (popoutContainerWrapper)
@@ -3279,7 +3279,7 @@ PluginComponent {
                     spacing: 20
 
                     // Header Warning Icon
-                    DankIcon {
+                    DIcon {
                         name: "warning"
                         size: 46
                         color: Theme.error
@@ -3360,7 +3360,7 @@ PluginComponent {
                                     Behavior on color { ColorAnimation { duration: 150 } }
                                     Behavior on border.color { ColorAnimation { duration: 150 } }
 
-                                    DankRipple {
+                                    DRipple {
                                         id: filterChipRip
                                         anchors.fill: parent
                                         cornerRadius: filterChipBg.topLeftRadius
@@ -3372,7 +3372,7 @@ PluginComponent {
                                         anchors.centerIn: parent
                                         spacing: Theme.spacingXS || 6
 
-                                        DankIcon {
+                                        DIcon {
                                             name: modelData.icon
                                             size: Theme.iconSizeSmall || 16
                                             color: filterChipItem.isSelected
@@ -3451,7 +3451,7 @@ PluginComponent {
                         }
 
                         // Gliding Conflict Items List View with DMS shortDuration animations
-                        DankListView {
+                        DListView {
                             id: conflictListView
                             anchors.fill: parent
                             anchors.margins: Theme.spacingS
@@ -3537,7 +3537,7 @@ PluginComponent {
                                     Behavior on color { ColorAnimation { duration: 150 } }
                                     Behavior on border.color { ColorAnimation { duration: 150 } }
 
-                                    DankRipple {
+                                    DRipple {
                                         id: rowRipple
                                         anchors.fill: parent
                                         cornerRadius: isFirst || isLast ? outerRad : innerRad
@@ -3569,7 +3569,7 @@ PluginComponent {
                                             visible: source.toString() !== ""
                                         }
 
-                                        DankIcon {
+                                        DIcon {
                                             anchors.centerIn: parent
                                             name: "image"
                                             size: 28
@@ -3599,7 +3599,7 @@ PluginComponent {
                                                 anchors.centerIn: parent
                                                 spacing: 4
 
-                                                DankIcon {
+                                                DIcon {
                                                     name: conflictItemDelegate.badgeIcon
                                                     size: 13
                                                     color: conflictItemDelegate.accentColor
@@ -3672,7 +3672,7 @@ PluginComponent {
                                         Behavior on color { ColorAnimation { duration: 150 } }
                                         Behavior on border.color { ColorAnimation { duration: 150 } }
 
-                                        DankRipple {
+                                        DRipple {
                                             id: itemIgnoreRip
                                             anchors.fill: parent
                                             cornerRadius: itemIgnoreBtn.topLeftRadius
@@ -3684,7 +3684,7 @@ PluginComponent {
                                             anchors.centerIn: parent
                                             spacing: 6
 
-                                            DankIcon {
+                                            DIcon {
                                                 name: "visibility_off"
                                                 size: 15
                                                 color: itemIgnoreMA.containsMouse ? Theme.primary : Theme.surfaceText
@@ -3744,7 +3744,7 @@ PluginComponent {
                         Behavior on color { ColorAnimation { duration: 150 } }
                         Behavior on border.color { ColorAnimation { duration: 150 } }
 
-                        DankRipple {
+                        DRipple {
                             id: ignoreAllRip
                             anchors.fill: parent
                             cornerRadius: parent.radius
@@ -3756,7 +3756,7 @@ PluginComponent {
                             anchors.centerIn: parent
                             spacing: 8
 
-                            DankIcon {
+                            DIcon {
                                 name: "warning"
                                 size: 18
                                 color: Theme.error
