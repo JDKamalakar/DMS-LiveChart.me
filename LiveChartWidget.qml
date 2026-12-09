@@ -423,7 +423,17 @@ PluginComponent {
         }
 
         let mode = root.dankbarPill;
-        if (mode === "dynamic") mode = (root.dynamicDisplayMode === "next" ? "next_airing" : "recently_aired");
+        if (mode === "dynamic") {
+            if (nextShows.length === 0 && recentShows.length === 0) {
+                return "No anime in this period";
+            } else if (nextShows.length === 0) {
+                mode = "recently_aired";
+            } else if (recentShows.length === 0) {
+                mode = "next_airing";
+            } else {
+                mode = (root.dynamicDisplayMode === "next" ? "next_airing" : "recently_aired");
+            }
+        }
 
         if (mode === "next_airing") {
             if (nextShows.length === 0) return "None Next";
@@ -465,6 +475,38 @@ PluginComponent {
             return "assets/services/crunchyroll.svg";
         if (domain.includes("netflix") || name.includes("netflix") || link.includes("netflix"))
             return "assets/services/netflix.svg";
+        if (name.includes("pokémon") || name.includes("pokemon"))
+            return "assets/services/pokemon_youtube.png";
+        if (name.includes("toho animation"))
+            return "assets/services/toho_animation.png";
+        if (name.includes("bandai namco"))
+            return "assets/services/bandai_namco.png";
+        if (name.includes("muse south asia"))
+            return "assets/services/muse_south_asia.png";
+        if (name.includes("muse india"))
+            return "assets/services/muse_india.png";
+        if (name.includes("muse wonderland"))
+            return "assets/services/muse_wonderland.png";
+        if (name.includes("muse asia"))
+            return "assets/services/muse_asia.png";
+        if (name.includes("ani-one india"))
+            return "assets/services/anione_india.png";
+        if (name.includes("ani-one asia") || name.includes("ani-one"))
+            return "assets/services/anione_asia.png";
+        if (name.includes("tropics anime"))
+            return "assets/services/tropics_anime_asia.png";
+        if (name.includes("remow") || name.includes("it's anime"))
+            return "assets/services/its_anime_remow.png";
+        if (name.includes("cardfight"))
+            return "assets/services/cardfight_vanguard.png";
+        if (domain.includes("coolmic") || name.includes("coolmic") || link.includes("coolmic"))
+            return "assets/services/coolmic.png";
+        if (domain.includes("jiohotstar") || name.includes("jiohotstar") || link.includes("jiohotstar"))
+            return "assets/services/jiohotstar.png";
+        if (domain.includes("hotstar") || name.includes("hotstar") || link.includes("hotstar"))
+            return "assets/services/disneyplus_hotstar.png";
+        if (name.includes("made by bilibili"))
+            return "assets/services/made_by_bilibili.png";
         if (domain.includes("youtube") || name.includes("youtube") || link.includes("youtube") || domain.includes("youtu.be"))
             return "assets/services/youtube.svg";
         if (domain.includes("amazon") || domain.includes("primevideo") || name.includes("prime") || link.includes("amazon") || link.includes("primevideo"))
