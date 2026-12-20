@@ -580,6 +580,14 @@ PluginSettings {
                 }
 
                 SettingsToggleItem {
+                    iconName: "star_rate"
+                    title: "Ask Rating on Completion"
+                    description: "Prompt to rate an anime whenever its status changes to Completed"
+                    settingKey: "askRatingOnComplete"
+                    defaultValue: true
+                }
+
+                SettingsToggleItem {
                     id: customStatusFilterToggle
                     iconName: "filter_list"
                     title: "Custom Schedule Status Filter"
@@ -898,6 +906,8 @@ PluginSettings {
             spacing: Theme.spacingS
 
             property bool expanded: false
+            property bool accountLoggedIn: false
+            property string accountUsername: ""
             property var depStatus: ({
                 "python3": true,
                 "bs4": true,
@@ -905,6 +915,27 @@ PluginSettings {
                 "keyring": true
             })
             property bool isChecking: true
+
+            Process {
+                id: authChecker
+                stdout: StdioCollector {
+                    onStreamFinished: {
+                        try {
+                            if (text && text.trim() !== "") {
+                                var res = JSON.parse(text.trim());
+                                depsWrapper.accountLoggedIn = Boolean(res.loggedIn);
+                                depsWrapper.accountUsername = res.username || "";
+                                if (!depsWrapper.accountLoggedIn) {
+                                    depsWrapper.expanded = true;
+                                }
+                            }
+                        } catch (e) {
+                            depsWrapper.accountLoggedIn = false;
+                            depsWrapper.expanded = true;
+                        }
+                    }
+                }
+            }
 
             Process {
                 id: depChecker
@@ -937,6 +968,10 @@ PluginSettings {
 
             Component.onCompleted: {
                 depChecker.running = true;
+                var scriptPath = Qt.resolvedUrl("fetch_livechart.py").toString().replace("file://", "");
+                var bName = root.loadValue("browser", "firefox");
+                authChecker.command = ["python3", scriptPath, "--check-auth", bName];
+                authChecker.running = true;
             }
 
                 Item {
@@ -1064,6 +1099,19 @@ PluginSettings {
                                 trailingBadge: modelData.present ? I18n.tr("Installed") : I18n.tr("Missing")
                                 trailingBadgeColor: modelData.present ? Theme.surfaceVariantText : Theme.error
                             }
+                        }
+
+                        SettingsRow {
+                            iconName: depsWrapper.accountLoggedIn ? "check_circle" : "error"
+                            iconColor: depsWrapper.accountLoggedIn ? Theme.success : Theme.error
+                            title: depsWrapper.accountLoggedIn
+                                ? ("LiveChart Account: " + (depsWrapper.accountUsername !== "" ? depsWrapper.accountUsername : "Logged in"))
+                                : "LiveChart Account: Not logged in"
+                            subtitle: depsWrapper.accountLoggedIn
+                                ? ("Authenticated in " + root.loadValue("browser", "firefox"))
+                                : ("Log in to livechart.me in " + root.loadValue("browser", "firefox") + " to sync your library")
+                            trailingBadge: depsWrapper.accountLoggedIn ? I18n.tr("Logged In") : I18n.tr("Not Logged In")
+                            trailingBadgeColor: depsWrapper.accountLoggedIn ? Theme.surfaceVariantText : Theme.error
                         }
                     }
                 }
