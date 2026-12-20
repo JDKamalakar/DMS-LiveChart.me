@@ -95,6 +95,7 @@ PluginComponent {
     property int daysToShow: parseInt(pluginData.daysToShow || "7", 10)
     property int startDayOffset: parseInt(pluginData.startDay || "0", 10)
     property bool showInfoNotes: pluginData.showInfoNotes !== undefined ? (pluginData.showInfoNotes === true || pluginData.showInfoNotes === "true") : true
+    property bool askRatingOnComplete: pluginData.askRatingOnComplete !== undefined ? (pluginData.askRatingOnComplete === true || pluginData.askRatingOnComplete === "true") : true
     property bool useCustomStatusFilter: pluginData.useCustomStatusFilter !== undefined ? (pluginData.useCustomStatusFilter === true || pluginData.useCustomStatusFilter === "true") : false
     property var customStatusList: {
         if (!pluginData.customStatusList) {
@@ -141,6 +142,7 @@ PluginComponent {
         root.livechartIconClickAction = pluginData.livechartIconClickAction || "schedule";
         root.dankbarPill = pluginData.dankbarPill || "total_count";
         root.dankbarLimit = pluginData.dankbarLimit !== undefined ? parseInt(pluginData.dankbarLimit) : 1;
+        root.askRatingOnComplete = pluginData.askRatingOnComplete !== undefined ? (pluginData.askRatingOnComplete === true || pluginData.askRatingOnComplete === "true") : true;
         let newShowNotes = pluginData.showInfoNotes !== undefined ? (pluginData.showInfoNotes === true || pluginData.showInfoNotes === "true") : true;
         let newUseCustomFilter = pluginData.useCustomStatusFilter !== undefined ? (pluginData.useCustomStatusFilter === true || pluginData.useCustomStatusFilter === "true") : false;
         let newCustomStatusList = ["watching", "rewatching", "planning", "considering"];
@@ -211,10 +213,15 @@ PluginComponent {
     property string errorType: ""
     property string installCommand: ""
 
-    onDaysToShowChanged: updateScheduleData()
-    onFullScheduleDataChanged: updateScheduleData()
+    property bool preserveScrollOnNextUpdate: false
 
-    function updateScheduleData() {
+    onDaysToShowChanged: updateScheduleData(false)
+    onFullScheduleDataChanged: {
+        updateScheduleData(root.preserveScrollOnNextUpdate);
+        root.preserveScrollOnNextUpdate = false;
+    }
+
+    function updateScheduleData(preserveScroll) {
         if (!root.fullScheduleData || root.fullScheduleData.length === 0) {
             root.scheduleData = [];
             return;
@@ -242,7 +249,7 @@ PluginComponent {
             }
         }
         root.statusMessage = "Loaded " + count + " active anime for " + limitedData.length + " day(s)";
-        if (scrollTimer) {
+        if (scrollTimer && !preserveScroll) {
             scrollTimer.focusIndex = targetIndex;
             scrollTimer.restart();
         }
@@ -569,8 +576,8 @@ PluginComponent {
             return Object.assign({}, day, { shows: shows });
         });
 
+        root.preserveScrollOnNextUpdate = true;
         root.fullScheduleData = updatedFull;
-        root.updateScheduleData();
     }
 
     NumberAnimation {
@@ -691,6 +698,74 @@ PluginComponent {
     readonly property var filteredConflictItems: getFilteredConflicts(root.conflictFilter)
     property bool showConflictModal: false
     property bool reopenPopoutOnModalClose: false
+
+    // Completion Rating Modal State
+    property bool showRatingModal: false
+    property var ratingModalAnime: ({ animeId: "", title: "", image: "", currentRating: 0, episodesWatched: 0, totalEpisodes: 0, maxProgressEp: 1, status: "COMPLETED", startDate: "", endDate: "", isCompletionPrompt: true })
+    property var ratingModalInitial: ({ status: "COMPLETED", episodesWatched: 0, rating: 0, startDate: "", endDate: "", notes: "" })
+    readonly property bool hasRatingModalChanges: {
+        var a = root.ratingModalAnime || {};
+        var b = root.ratingModalInitial || {};
+        return String(a.status || "") !== String(b.status || "")
+            || (a.episodesWatched || 0) !== (b.episodesWatched || 0)
+            || (root.selectedRating || 0) !== (b.rating || 0)
+            || String(a.startDate || "") !== String(b.startDate || "")
+            || String(a.endDate || "") !== String(b.endDate || "")
+            || String(root.ratingNotes || "") !== String(b.notes || "");
+    }
+    property int selectedRating: 0
+    property string ratingNotes: ""
+    property bool ratingStatusMenuOpen: false
+    property string activeDatePicker: "" // "start" or "end" or ""
+    property int calYear: new Date().getFullYear()
+    property int calMonth: new Date().getMonth() // 0-11
+
+    function openRatingModal(animeId, title, image, currentRating, episodesWatched, totalEpisodes, startDate, endDate, status, isCompletionPrompt, notes, cardEpisode) {
+        if (!animeId) return;
+        var cur = (currentRating !== undefined && currentRating !== null) ? parseInt(currentRating, 10) : 0;
+        if (isNaN(cur) || cur < 1 || cur > 10) cur = 0;
+        var isComp = (isCompletionPrompt !== undefined) ? !!isCompletionPrompt : true;
+        var st = status ? String(status).toUpperCase() : "COMPLETED";
+        if (st === "NONE" || st === "IN-LIST" || st === "IN_LIST") st = "WATCHING";
+        var endStr = (endDate && String(endDate).trim() !== "") ? String(endDate).trim() : (isComp ? new Date().toISOString().split("T")[0] : "");
+        var totEp = parseInt(totalEpisodes || 0, 10);
+        var epW = parseInt(episodesWatched || 0, 10);
+        var cEp = parseInt(cardEpisode || 0, 10);
+        var maxProg = totEp > 0 ? totEp : Math.max(cEp, epW, 1);
+        root.ratingModalAnime = {
+            animeId: String(animeId),
+            title: title || ("Anime #" + animeId),
+            image: image || "",
+            currentRating: cur,
+            episodesWatched: epW,
+            totalEpisodes: totEp,
+            maxProgressEp: maxProg,
+            status: st,
+            startDate: startDate ? String(startDate).trim() : "",
+            endDate: endStr,
+            isCompletionPrompt: isComp
+        };
+        var notesStr = notes ? String(notes) : "";
+        root.selectedRating = cur;
+        root.ratingNotes = notesStr;
+        root.ratingModalInitial = {
+            status: st,
+            episodesWatched: parseInt(episodesWatched || 0, 10),
+            rating: cur,
+            startDate: startDate ? String(startDate).trim() : "",
+            endDate: endStr,
+            notes: notesStr
+        };
+        root.ratingStatusMenuOpen = false;
+        root.activeDatePicker = "";
+        root.showRatingModal = true;
+    }
+
+    function dismissRatingModal() {
+        root.showRatingModal = false;
+        root.preserveScrollOnNextUpdate = true;
+        root.triggerFetch();
+    }
     property string activeStatusMenuAnimeId: ""
 
     ListModel {
@@ -860,20 +935,21 @@ PluginComponent {
                 var currentEp = show.currentProgress || 0;
                 var expectedEp = (b.episodesWatched !== undefined && b.episodesWatched !== null) ? b.episodesWatched : null;
 
-                // Check episode regression
-                if (expectedEp !== null && currentEp < expectedEp) {
-                    hasEpDiff = true;
-                    epReason = "Progress dropped to EP " + currentEp + " (recorded: EP " + expectedEp + ")";
-                }
-
                 // Check status mismatch
                 var statusReason = "";
                 var hasStatusDiff = false;
                 var expectedStatus = b.status || "";
                 var currentStatus = show.libraryStatus || "";
+                var sCurrent = currentStatus ? String(currentStatus).toLowerCase().replace('-', '_') : "";
+                var sExpected = expectedStatus ? String(expectedStatus).toLowerCase().replace('-', '_') : "";
+
+                // Check episode regression (skip false positive when both are completed and server episodesWatched is 0)
+                if (expectedEp !== null && currentEp < expectedEp && !(sCurrent === "completed" && sExpected === "completed" && currentEp === 0)) {
+                    hasEpDiff = true;
+                    epReason = "Progress dropped to EP " + currentEp + " (recorded: EP " + expectedEp + ")";
+                }
+
                 if (expectedStatus && currentStatus) {
-                    var sCurrent = String(currentStatus).toLowerCase().replace('-', '_');
-                    var sExpected = String(expectedStatus).toLowerCase().replace('-', '_');
                     if (sCurrent !== sExpected) {
                         hasStatusDiff = true;
                         statusReason = "Status changed to '" + currentStatus + "' (recorded: '" + expectedStatus + "')";
@@ -962,8 +1038,9 @@ PluginComponent {
                 try {
                     const res = JSON.parse(out);
                     if (res.success) {
-                        console.log("LiveChart: Entry updated successfully", JSON.stringify(res.entry));
-                        // Silently refresh in background to synchronize any state changes
+                        console.log("LiveChart: Entry updated successfully", JSON.stringify(res.data));
+                        // Silently refresh in background to synchronize any state changes without resetting scroll
+                        root.preserveScrollOnNextUpdate = true;
                         root.triggerFetch();
                     } else {
                         console.warn("LiveChart update failed:", res.error);
@@ -981,6 +1058,108 @@ PluginComponent {
         }
     }
 
+    Process {
+        id: rateProcess
+        running: false
+
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const out = text.trim();
+                if (!out) return;
+                try {
+                    const res = JSON.parse(out);
+                    if (res.success) {
+                        console.log("LiveChart: Rating updated successfully", JSON.stringify(res.data));
+                        root.triggerFetch();
+                    } else {
+                        console.warn("LiveChart rating update failed:", res.error);
+                    }
+                } catch (e) {
+                    console.error("LiveChart rating JSON error:", e, out);
+                }
+            }
+        }
+
+        stderr: StdioCollector {
+            onStreamFinished: {
+                if (text && text.trim()) console.warn("LiveChart rating stderr:", text.trim());
+            }
+        }
+    }
+
+    function submitAnimeRating(animeId, ratingVal, notesVal) {
+        if (!animeId || !root.hasRatingModalChanges) return;
+        var aid = String(animeId);
+        var st = String(root.ratingModalAnime.status || "COMPLETED").toUpperCase();
+        var ep = root.ratingModalAnime.episodesWatched !== undefined ? root.ratingModalAnime.episodesWatched : 0;
+        var sDate = (root.ratingModalAnime.startDate || "").trim();
+        var eDate = (root.ratingModalAnime.endDate || "").trim();
+        var nStr = notesVal !== undefined && notesVal !== null ? String(notesVal).trim() : "";
+
+        // Optimistically update userRating, status, progress, dates, and notes in fullScheduleData
+        if (root.fullScheduleData && root.fullScheduleData.length > 0) {
+            root.preserveScrollOnNextUpdate = true;
+            root.fullScheduleData = root.fullScheduleData.map(function(day) {
+                var shows = (day.shows || []).map(function(show) {
+                    if (String(show.animeId || "") === aid) {
+                        return Object.assign({}, show, {
+                            userRating: ratingVal >= 1 ? ratingVal : show.userRating,
+                            libraryStatus: st.toLowerCase(),
+                            currentProgress: ep,
+                            startedAt: sDate,
+                            finishedAt: eDate,
+                            notes: nStr,
+                            isWatched: st === "COMPLETED" ? true : show.isWatched
+                        });
+                    }
+                    return show;
+                });
+                return Object.assign({}, day, { shows: shows });
+            });
+        }
+
+        var scriptPath = Qt.resolvedUrl("fetch_livechart.py").toString().replace("file://", "");
+        var cmdArgs = [
+            "sh", "-c",
+            'script="$1"; shift; if [ -x "$script" ]; then exec "$script" "$@"; else exec python3 "$script" "$@"; fi',
+            "--",
+            scriptPath,
+            "--update",
+            aid,
+            String(ep),
+            st,
+            root.browserName,
+            sDate !== "" ? sDate : "null",
+            eDate !== "" ? eDate : "null",
+            (ratingVal >= 1 && ratingVal <= 10) ? String(ratingVal) : "null",
+            nStr !== "" ? nStr : ((root.ratingModalInitial.notes || "") !== "" ? "__CLEAR__" : "null")
+        ];
+        rateProcess.command = cmdArgs;
+        rateProcess.running = true;
+        root.recordUserChange(aid, root.ratingModalAnime.title, ep, st, root.ratingModalAnime.image);
+        // Close modal without triggering premature fetch; rateProcess.onStreamFinished will refresh after mutation completes
+        root.showRatingModal = false;
+    }
+
+    function findExistingShowDetails(animeId) {
+        if (!animeId || !root.fullScheduleData) return { userRating: 0, startedAt: "", finishedAt: "" };
+        var aid = String(animeId);
+        for (var i = 0; i < root.fullScheduleData.length; i++) {
+            var shows = root.fullScheduleData[i].shows || [];
+            for (var j = 0; j < shows.length; j++) {
+                if (String(shows[j].animeId || "") === aid) {
+                    return {
+                        userRating: shows[j].userRating || 0,
+                        startedAt: shows[j].startedAt || "",
+                        finishedAt: shows[j].finishedAt || "",
+                        notes: shows[j].notes || ""
+                    };
+                }
+            }
+        }
+        return { userRating: 0, startedAt: "", finishedAt: "", notes: "" };
+    }
+
     function updateAnimeProgress(animeId, episodesWatched, status, animeTitle, totalEpisodes, currentStatus, coverImage) {
         if (!animeId) {
             console.warn("LiveChart: Cannot update progress without animeId");
@@ -989,17 +1168,23 @@ PluginComponent {
         var targetEp = episodesWatched !== undefined && episodesWatched !== null ? episodesWatched : 1;
         var targetStatus = status || "WATCHING";
         var scriptPath = Qt.resolvedUrl("fetch_livechart.py").toString().replace("file://", "");
+        var prevStatus = String(currentStatus || "").toLowerCase().replace('-', '_');
         
-        // Auto-complete if reaches total episodes
+        // Auto-complete if reaches total episodes, or normalize episode count when explicitly marked Completed
         var todayStr = new Date().toISOString().split("T")[0];
         var startedAt = null;
         var finishedAt = null;
 
         var totalEp = parseInt(totalEpisodes, 10) || 0;
-        if (totalEp > 0 && targetEp >= totalEp) {
+        if (targetStatus === "COMPLETED") {
+            if (totalEp > 0 && targetEp < totalEp) {
+                targetEp = totalEp;
+            }
+            finishedAt = todayStr;
+        } else if (totalEp > 0 && targetEp >= totalEp) {
             targetStatus = "COMPLETED";
             finishedAt = todayStr;
-        } else if (targetStatus !== "COMPLETED") {
+        } else {
             // Any progression should set status to WATCHING if not already watching
             var curStat = String(currentStatus || "").toLowerCase();
             if (curStat !== "watching" && curStat !== "rewatching") {
@@ -1013,6 +1198,12 @@ PluginComponent {
 
         // Record backup change with cover image
         root.recordUserChange(animeId, animeTitle, targetEp, targetStatus, coverImage);
+
+        // Prompt user for rating when anime turns to Completed (if enabled in settings)
+        if (targetStatus === "COMPLETED" && prevStatus !== "completed" && root.askRatingOnComplete) {
+            var details = root.findExistingShowDetails(animeId);
+            root.openRatingModal(animeId, animeTitle, coverImage, details.userRating, targetEp, totalEp, details.startedAt, details.finishedAt, "COMPLETED", true, details.notes);
+        }
 
         var cmdArgs = [
             "sh", "-c",
@@ -2494,14 +2685,34 @@ PluginComponent {
                                                 MouseArea {
                                                     id: cardMouseArea
                                                     anchors.fill: parent
+                                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
                                                     hoverEnabled: root.activeStatusMenuAnimeId === "" || innerDelegate.isActiveCard
                                                     cursorShape: root.cardClickAction === "none" ? Qt.ArrowCursor : Qt.PointingHandCursor
                                                     // No z-index explicitly, just defined before the layouts 
                                                     // so buttons inside layouts can take precedence.
                                                     onPressed: (mouse) => {
-                                                        if (root.cardClickAction !== "none") cardRipple.trigger(mouse.x, mouse.y);
+                                                        if (root.cardClickAction !== "none" || mouse.button === Qt.RightButton) cardRipple.trigger(mouse.x, mouse.y);
                                                     }
-                                                    onClicked: {
+                                                    onClicked: (mouse) => {
+                                                        if (mouse.button === Qt.RightButton) {
+                                                            if (!modelData.isInfoNote && modelData.animeId) {
+                                                                root.openRatingModal(
+                                                                    modelData.animeId,
+                                                                    modelData.title,
+                                                                    modelData.image || "",
+                                                                    modelData.userRating || 0,
+                                                                    modelData.currentProgress || 0,
+                                                                    modelData.totalEpisodes || 0,
+                                                                    modelData.startedAt || "",
+                                                                    modelData.finishedAt || "",
+                                                                    (modelData.libraryStatus || "WATCHING").toUpperCase(),
+                                                                    false,
+                                                                    modelData.notes || "",
+                                                                    modelData.cardEpisode || 0
+                                                                );
+                                                            }
+                                                            return;
+                                                        }
                                                         if (modelData.isInfoNote) {
                                                             if (modelData.scheduleLink) root.openUrl(modelData.scheduleLink);
                                                             else if (modelData.animeLink) root.openUrl(modelData.animeLink);
@@ -2762,24 +2973,25 @@ PluginComponent {
                                                                               id: optItem
                                                                               readonly property bool isFirst: index === 0
                                                                               readonly property bool isLast: index === statusRepeater.count - 1
+                                                                              readonly property bool isActive: String(innerDelegate.showItem.libraryStatus || "none").toLowerCase().replace('-', '_') === modelData.status
 
                                                                               width: parent.width
                                                                               height: 27
 
-                                                                              // Segmented Radii clearly visible even at rest
-                                                                              topLeftRadius: isFirst ? 8 : 2
-                                                                              topRightRadius: isFirst ? 8 : 2
-                                                                              bottomLeftRadius: isLast ? 8 : 2
-                                                                              bottomRightRadius: isLast ? 8 : 2
+                                                                              // Segmented Radii; active status gets full pill rounded corners
+                                                                              topLeftRadius: (isActive || sOptMA.containsMouse) ? 13.5 : (isFirst ? 8 : 2)
+                                                                              topRightRadius: (isActive || sOptMA.containsMouse) ? 13.5 : (isFirst ? 8 : 2)
+                                                                              bottomLeftRadius: (isActive || sOptMA.containsMouse) ? 13.5 : (isLast ? 8 : 2)
+                                                                              bottomRightRadius: (isActive || sOptMA.containsMouse) ? 13.5 : (isLast ? 8 : 2)
 
                                                                               border.width: 1
-                                                                              border.color: sOptMA.containsMouse 
-                                                                                  ? Theme.withAlpha(modelData.color, 0.6) 
+                                                                              border.color: (sOptMA.containsMouse || isActive)
+                                                                                  ? Theme.withAlpha(modelData.color, sOptMA.containsMouse ? 0.75 : 0.5)
                                                                                   : Theme.withAlpha(Theme.surfaceVariantText, 0.12)
 
-                                                                              // Rest state has subtle background; hover state lights up with distinct status color
-                                                                              color: sOptMA.containsMouse 
-                                                                                  ? Theme.withAlpha(modelData.color, 0.25) 
+                                                                              // Rest state has subtle background; active/hover lights up with distinct status color
+                                                                              color: (sOptMA.containsMouse || isActive)
+                                                                                  ? Theme.withAlpha(modelData.color, sOptMA.containsMouse ? 0.25 : 0.16)
                                                                                   : Theme.withAlpha(Theme.surfaceContainerHigh || "#222222", 0.7)
 
                                                                               Behavior on color {
@@ -3822,6 +4034,1100 @@ PluginComponent {
                             onPressed: mouse => ignoreAllRip.trigger(mouse.x, mouse.y)
                             onClicked: {
                                 root.ignoreAllConflicts();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // COMPLETION RATING MODAL (WlrLayershell Overlay matching Conflict Modal)
+    // =========================================================================
+    PanelWindow {
+        id: ratingModalWindow
+        visible: (root.showRatingModal || ratingDialogCard.opacity > 0.01) && root.ratingModalAnime.animeId !== ""
+        color: "transparent"
+
+        WlrLayershell.namespace: "dms:plugins:liveChartSchedule:ratingModal"
+        WlrLayershell.layer: WlrLayershell.Overlay
+        WlrLayershell.exclusiveZone: -1
+        WlrLayershell.keyboardFocus: visible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+        onVisibleChanged: {
+            if (visible) {
+                ratingKeyHandler.forceActiveFocus();
+            }
+        }
+
+        anchors {
+            top: true
+            left: true
+            right: true
+            bottom: true
+        }
+
+        BackgroundEffect.blurRegion: visible ? ratingBlurRegion : null
+
+        Region {
+            id: ratingBlurRegion
+            x: ratingDialogCard.x
+            y: ratingDialogCard.y
+            width: ratingDialogCard.width
+            height: ratingDialogCard.height
+            radius: ratingDialogCard.radius
+        }
+
+        Rectangle {
+            id: ratingDimScrim
+            anchors.fill: parent
+            z: -1
+            color: "black"
+            opacity: root.showRatingModal ? 0.35 : 0
+            Behavior on opacity {
+                NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: root.dismissRatingModal()
+            }
+        }
+
+        Item {
+            id: ratingKeyHandler
+            anchors.fill: parent
+            focus: ratingModalWindow.visible
+
+            Keys.onEscapePressed: root.dismissRatingModal()
+
+            Rectangle {
+                id: ratingDialogCard
+                anchors.centerIn: parent
+                width: Math.min(780, parent.width - 32)
+                implicitHeight: ratingCol.implicitHeight + 48
+                radius: 24
+                opacity: root.showRatingModal ? 1.0 : 0.0
+                scale: root.showRatingModal ? 1.0 : 0.94
+                Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                color: Theme.withAlpha(root.isDarkTheme ? (Theme.surfaceContainerHigh || Theme.surfaceContainer || "#1E1E1E") : (Theme.surface || "#FFFFFF"), Theme.popupTransparency || (root.isDarkTheme ? 0.88 : 0.96))
+                border.width: 1
+                border.color: Theme.withAlpha(Theme.primary, root.isDarkTheme ? 0.40 : 0.25)
+
+                layer.enabled: true
+                layer.effect: MultiEffect {
+                    shadowEnabled: true
+                    shadowColor: Qt.rgba(0, 0, 0, root.isDarkTheme ? 0.55 : 0.18)
+                    shadowBlur: 0.6
+                    shadowVerticalOffset: 6
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.AllButtons
+                    onPressed: mouse => mouse.accepted = true
+                }
+
+                ColumnLayout {
+                    id: ratingCol
+                    anchors.fill: parent
+                    anchors.margins: 26
+                    spacing: 20
+
+                    // Centered Header (matching Sync Discrepancy Modal, no separator)
+                    DIcon {
+                        name: "star"
+                        size: 46
+                        color: Theme.primary
+                        Layout.alignment: Qt.AlignHCenter
+                    }
+
+                    StyledText {
+                        text: root.ratingModalAnime.isCompletionPrompt ? "Anime Completed!" : "Update Tracking"
+                        font.pixelSize: Theme.fontSizeLarge + 1
+                        font.bold: true
+                        color: Theme.surfaceText
+                        Layout.alignment: Qt.AlignHCenter
+                    }
+
+                    StyledText {
+                        text: root.ratingModalAnime.isCompletionPrompt
+                            ? (root.ratingModalAnime.currentRating > 0
+                                ? "You already rated this " + root.ratingModalAnime.currentRating + "/10. Update tracking and submit rating:"
+                                : "Update tracking and submit rating")
+                            : "Update status, progress, dates, rating, and notes"
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: Theme.surfaceVariantText
+                        wrapMode: Text.Wrap
+                        horizontalAlignment: Text.AlignHCenter
+                        Layout.fillWidth: true
+                    }
+
+                    // 2-Column Body: Poster on Left, Tracking + Slider + Notes + Actions on Right
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.topMargin: 10
+                        spacing: 24
+
+                        // Left: Rounded Cover Poster matching full height of right column while keeping ~2:3 aspect ratio
+                        Item {
+                            id: ratingPosterItem
+                            Layout.fillHeight: true
+                            Layout.preferredWidth: Math.max(220, Math.round(height * 0.68))
+                            Layout.alignment: Qt.AlignTop
+
+                            Rectangle {
+                                id: ratingCoverMask
+                                anchors.fill: parent
+                                radius: 16
+                                visible: false
+                                layer.enabled: true
+                            }
+
+                            Image {
+                                anchors.fill: parent
+                                source: root.ratingModalAnime.image || ""
+                                fillMode: Image.PreserveAspectCrop
+                                sourceSize: Qt.size(520, 740)
+                                smooth: true
+                                asynchronous: true
+                                layer.enabled: true
+                                layer.effect: MultiEffect {
+                                    maskEnabled: true
+                                    maskSource: ratingCoverMask
+                                }
+                            }
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 16
+                                color: "transparent"
+                                border.width: 1
+                                border.color: Theme.withAlpha(Theme.primary, 0.20)
+                            }
+                        }
+
+                        // Right: Vertical M3E Grouped Detail List + Grouped Action Buttons
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignTop
+                            spacing: 12
+
+                            // Title Container with Icon & Marquee Scroll (no "Title" label)
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 46
+                                radius: 14
+                                color: Theme.withAlpha(root.isDarkTheme ? (Theme.surfaceContainerHigh || "#242424") : (Theme.surfaceContainer || "#F3F3F6"), root.isDarkTheme ? 0.55 : 0.65)
+                                border.width: 1
+                                border.color: root.isDarkTheme ? Theme.withAlpha(Theme.outlineVariant || Theme.primary, 0.28) : Theme.withAlpha(Theme.surfaceText, 0.24)
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 12
+                                    spacing: 10
+
+                                    Rectangle {
+                                        width: 28; height: 28; radius: 14
+                                        color: Theme.withAlpha(Theme.primary, 0.15)
+                                        DIcon { anchors.centerIn: parent; name: "live_tv"; size: 15; color: Theme.primary }
+                                    }
+
+                                    Item {
+                                        id: ratingTitleClip
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        clip: true
+
+                                        StyledText {
+                                            id: ratingTitleText
+                                            readonly property bool isLong: contentWidth > ratingTitleClip.width
+                                            property real scrollOffset: 0
+
+                                            x: isLong ? -scrollOffset : 0
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: root.ratingModalAnime.title || ""
+                                            font.pixelSize: Theme.fontSizeMedium
+                                            font.bold: true
+                                            color: Theme.surfaceText
+                                            wrapMode: Text.NoWrap
+
+                                            onTextChanged: {
+                                                scrollOffset = 0;
+                                                ratingTitleMarquee.restart();
+                                            }
+
+                                            SequentialAnimation {
+                                                id: ratingTitleMarquee
+                                                running: ratingTitleText.isLong && ratingModalWindow.visible
+                                                loops: Animation.Infinite
+
+                                                PauseAnimation { duration: 1800 }
+                                                NumberAnimation {
+                                                    target: ratingTitleText
+                                                    property: "scrollOffset"
+                                                    from: 0
+                                                    to: Math.max(0, ratingTitleText.contentWidth - ratingTitleClip.width + 12)
+                                                    duration: Math.max(1000, (ratingTitleText.contentWidth - ratingTitleClip.width) * 35)
+                                                    easing.type: Easing.Linear
+                                                }
+                                                PauseAnimation { duration: 1500 }
+                                                NumberAnimation {
+                                                    target: ratingTitleText
+                                                    property: "scrollOffset"
+                                                    to: 0
+                                                    duration: 200
+                                                    easing.type: Theme.standardEasing
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Vertical Grouped M3E List (Progress, Rating, Status, Watch period, Notes)
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.groupedListGap || 2
+
+                                // 1. Progress Card (First)
+                                Item {
+                                    Layout.fillWidth: true
+                                    implicitHeight: progCol.implicitHeight + 24
+                                    readonly property bool hovered: progCardMA.containsMouse || epDecMA.containsMouse || epIncMA.containsMouse
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        topLeftRadius: parent.hovered ? 20 : 14
+                                        topRightRadius: parent.hovered ? 20 : 14
+                                        bottomLeftRadius: parent.hovered ? 20 : 4
+                                        bottomRightRadius: parent.hovered ? 20 : 4
+                                        color: parent.hovered
+                                            ? Theme.withAlpha(root.isDarkTheme ? (Theme.surfaceContainerHighest || "#323232") : (Theme.surfaceContainerHigh || "#EAEAEF"), root.isDarkTheme ? 0.78 : 0.85)
+                                            : Theme.withAlpha(root.isDarkTheme ? (Theme.surfaceContainerHigh || "#242424") : (Theme.surfaceContainer || "#F3F3F6"), root.isDarkTheme ? 0.55 : 0.65)
+                                        border.width: parent.hovered ? 1.5 : 1
+                                        border.color: parent.hovered
+                                            ? Theme.primary
+                                            : (root.isDarkTheme ? Theme.withAlpha(Theme.outlineVariant || Theme.primary, 0.28) : Theme.withAlpha(Theme.surfaceText, 0.24))
+                                        scale: 1.0
+
+                                        Behavior on topLeftRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on topRightRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on bottomLeftRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on bottomRightRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on border.color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                                        MouseArea { id: progCardMA; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
+
+                                        ColumnLayout {
+                                            id: progCol
+                                            anchors.fill: parent
+                                            anchors.margins: 12
+                                            spacing: 8
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 10
+                                                Rectangle {
+                                                    width: 28; height: 28; radius: 14
+                                                    color: Theme.withAlpha(Theme.primary, 0.15)
+                                                    DIcon { anchors.centerIn: parent; name: "movie"; size: 15; color: Theme.primary }
+                                                }
+                                                StyledText { text: "Progress"; font.pixelSize: Theme.fontSizeSmall; font.weight: Font.Medium; color: Theme.surfaceText }
+                                                Item { Layout.fillWidth: true }
+                                                StyledText {
+                                                    text: String(root.ratingModalAnime.episodesWatched || 0)
+                                                    font.pixelSize: Theme.fontSizeSmall
+                                                    font.weight: Font.Normal
+                                                    color: Theme.primary
+                                                }
+                                            }
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 6
+                                                Rectangle {
+                                                    width: 26; height: 26; radius: 13
+                                                    color: epDecMA.containsMouse ? Theme.withAlpha(Theme.primary, 0.2) : "transparent"
+                                                    DRipple { id: epDecRip; anchors.fill: parent; cornerRadius: 13; rippleColor: Theme.primary }
+                                                    DIcon { anchors.centerIn: parent; name: "remove"; size: 15; color: Theme.surfaceVariantText }
+                                                    MouseArea {
+                                                        id: epDecMA; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                        onPressed: mouse => epDecRip.trigger(mouse.x, mouse.y)
+                                                        onClicked: {
+                                                            var curEp = Math.max(0, (root.ratingModalAnime.episodesWatched || 0) - 1);
+                                                            root.ratingModalAnime = Object.assign({}, root.ratingModalAnime, { episodesWatched: curEp });
+                                                        }
+                                                    }
+                                                }
+                                                Item {
+                                                    Layout.fillWidth: true
+                                                    implicitHeight: progDSlider.implicitHeight
+                                                    DankSlider {
+                                                        id: progDSlider
+                                                        anchors.fill: parent
+                                                        minimum: 0
+                                                        maximum: Math.max(1, root.ratingModalAnime.maxProgressEp || 1)
+                                                        value: root.ratingModalAnime.episodesWatched || 0
+                                                        showValue: false
+                                                        onSliderValueChanged: newVal => {
+                                                            root.ratingModalAnime = Object.assign({}, root.ratingModalAnime, { episodesWatched: Math.round(newVal) });
+                                                        }
+                                                    }
+                                                    Item {
+                                                        visible: (root.ratingModalAnime.maxProgressEp || 0) > 0 && root.ratingModalAnime.maxProgressEp <= 30
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        anchors.left: parent.left
+                                                        anchors.right: parent.right
+                                                        anchors.leftMargin: 12
+                                                        anchors.rightMargin: 12
+                                                        height: 4
+                                                        z: 5
+                                                        Repeater {
+                                                            model: (root.ratingModalAnime.maxProgressEp > 0 && root.ratingModalAnime.maxProgressEp <= 30) ? (root.ratingModalAnime.maxProgressEp + 1) : 0
+                                                            Rectangle {
+                                                                visible: index !== (root.ratingModalAnime.episodesWatched || 0)
+                                                                x: (index / Math.max(1, root.ratingModalAnime.maxProgressEp)) * parent.width - 1.5
+                                                                anchors.verticalCenter: parent.verticalCenter
+                                                                width: 3; height: 3; radius: 1.5
+                                                                color: index <= (root.ratingModalAnime.episodesWatched || 0)
+                                                                    ? Theme.withAlpha(Theme.onPrimary || "#FFFFFF", 0.7)
+                                                                    : Theme.withAlpha(Theme.surfaceVariantText, 0.45)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                Rectangle {
+                                                    width: 26; height: 26; radius: 13
+                                                    color: epIncMA.containsMouse ? Theme.withAlpha(Theme.primary, 0.2) : "transparent"
+                                                    DRipple { id: epIncRip; anchors.fill: parent; cornerRadius: 13; rippleColor: Theme.primary }
+                                                    DIcon { anchors.centerIn: parent; name: "add"; size: 15; color: Theme.surfaceVariantText }
+                                                    MouseArea {
+                                                        id: epIncMA; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                        onPressed: mouse => epIncRip.trigger(mouse.x, mouse.y)
+                                                        onClicked: {
+                                                            var maxEp = root.ratingModalAnime.maxProgressEp || 9999;
+                                                            var curEp = Math.min(maxEp, (root.ratingModalAnime.episodesWatched || 0) + 1);
+                                                            root.ratingModalAnime = Object.assign({}, root.ratingModalAnime, { episodesWatched: curEp });
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // 2. Rating Card (Middle)
+                                Item {
+                                    Layout.fillWidth: true
+                                    implicitHeight: rateCol.implicitHeight + 24
+                                    readonly property bool hovered: rateCardMA.containsMouse || rateDecMA.containsMouse || rateIncMA.containsMouse
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: parent.hovered ? 20 : 4
+                                        color: parent.hovered
+                                            ? Theme.withAlpha(root.isDarkTheme ? (Theme.surfaceContainerHighest || "#323232") : (Theme.surfaceContainerHigh || "#EAEAEF"), root.isDarkTheme ? 0.78 : 0.85)
+                                            : Theme.withAlpha(root.isDarkTheme ? (Theme.surfaceContainerHigh || "#242424") : (Theme.surfaceContainer || "#F3F3F6"), root.isDarkTheme ? 0.55 : 0.65)
+                                        border.width: parent.hovered ? 1.5 : 1
+                                        border.color: parent.hovered
+                                            ? Theme.primary
+                                            : (root.isDarkTheme ? Theme.withAlpha(Theme.outlineVariant || Theme.primary, 0.28) : Theme.withAlpha(Theme.surfaceText, 0.24))
+                                        scale: 1.0
+
+                                        Behavior on radius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on border.color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                                        MouseArea { id: rateCardMA; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
+
+                                        ColumnLayout {
+                                            id: rateCol
+                                            anchors.fill: parent
+                                            anchors.margins: 12
+                                            spacing: 8
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 10
+                                                Rectangle {
+                                                    width: 28; height: 28; radius: 14
+                                                    color: Theme.withAlpha(Theme.primary, 0.15)
+                                                    DIcon { anchors.centerIn: parent; name: "star"; size: 15; color: Theme.primary }
+                                                }
+                                                StyledText { text: "Rating"; font.pixelSize: Theme.fontSizeSmall; font.weight: Font.Medium; color: Theme.surfaceText }
+                                                Item { Layout.fillWidth: true }
+                                                StyledText {
+                                                    text: root.selectedRating > 0 ? String(root.selectedRating) : "—"
+                                                    font.pixelSize: Theme.fontSizeSmall
+                                                    font.weight: Font.Normal
+                                                    color: root.selectedRating > 0 ? Theme.primary : Theme.surfaceVariantText
+                                                }
+                                            }
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 6
+                                                Rectangle {
+                                                    width: 26; height: 26; radius: 13
+                                                    color: rateDecMA.containsMouse ? Theme.withAlpha(Theme.primary, 0.2) : "transparent"
+                                                    DRipple { id: rateDecRip; anchors.fill: parent; cornerRadius: 13; rippleColor: Theme.primary }
+                                                    DIcon { anchors.centerIn: parent; name: "remove"; size: 15; color: Theme.surfaceVariantText }
+                                                    MouseArea {
+                                                        id: rateDecMA; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                        onPressed: mouse => rateDecRip.trigger(mouse.x, mouse.y)
+                                                        onClicked: root.selectedRating = Math.max(1, (root.selectedRating || 1) - 1)
+                                                    }
+                                                }
+                                                Item {
+                                                    Layout.fillWidth: true
+                                                    implicitHeight: ratingDSlider.implicitHeight
+                                                    DankSlider {
+                                                        id: ratingDSlider
+                                                        anchors.fill: parent
+                                                        minimum: 1
+                                                        maximum: 10
+                                                        value: root.selectedRating > 0 ? root.selectedRating : 1
+                                                        showValue: false
+                                                        onSliderValueChanged: newVal => {
+                                                            root.selectedRating = Math.round(newVal);
+                                                        }
+                                                    }
+                                                    Item {
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        anchors.left: parent.left
+                                                        anchors.right: parent.right
+                                                        anchors.leftMargin: 12
+                                                        anchors.rightMargin: 12
+                                                        height: 4
+                                                        z: 5
+                                                        Repeater {
+                                                            model: 10
+                                                            Rectangle {
+                                                                visible: (index + 1) !== (root.selectedRating || 1)
+                                                                x: (index / 9.0) * parent.width - 1.5
+                                                                anchors.verticalCenter: parent.verticalCenter
+                                                                width: 3; height: 3; radius: 1.5
+                                                                color: (index + 1) <= (root.selectedRating || 1)
+                                                                    ? Theme.withAlpha(Theme.onPrimary || "#FFFFFF", 0.7)
+                                                                    : Theme.withAlpha(Theme.surfaceVariantText, 0.45)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                Rectangle {
+                                                    width: 26; height: 26; radius: 13
+                                                    color: rateIncMA.containsMouse ? Theme.withAlpha(Theme.primary, 0.2) : "transparent"
+                                                    DRipple { id: rateIncRip; anchors.fill: parent; cornerRadius: 13; rippleColor: Theme.primary }
+                                                    DIcon { anchors.centerIn: parent; name: "add"; size: 15; color: Theme.surfaceVariantText }
+                                                    MouseArea {
+                                                        id: rateIncMA; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                        onPressed: mouse => rateIncRip.trigger(mouse.x, mouse.y)
+                                                        onClicked: root.selectedRating = Math.min(10, (root.selectedRating || 0) + 1)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // 3. Status Card (Middle)
+                                Item {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 54
+                                    readonly property bool hovered: statusCardMA.containsMouse || root.ratingStatusMenuOpen
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: parent.hovered ? 20 : 4
+                                        color: parent.hovered
+                                            ? Theme.withAlpha(root.isDarkTheme ? (Theme.surfaceContainerHighest || "#323232") : (Theme.surfaceContainerHigh || "#EAEAEF"), root.isDarkTheme ? 0.78 : 0.85)
+                                            : Theme.withAlpha(root.isDarkTheme ? (Theme.surfaceContainerHigh || "#242424") : (Theme.surfaceContainer || "#F3F3F6"), root.isDarkTheme ? 0.55 : 0.65)
+                                        border.width: parent.hovered ? 1.5 : 1
+                                        border.color: parent.hovered
+                                            ? Theme.primary
+                                            : (root.isDarkTheme ? Theme.withAlpha(Theme.outlineVariant || Theme.primary, 0.28) : Theme.withAlpha(Theme.surfaceText, 0.24))
+                                        scale: 1.0
+
+                                        Behavior on radius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on border.color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 10
+                                            anchors.rightMargin: 10
+                                            spacing: 10
+                                            Rectangle {
+                                                width: 28; height: 28; radius: 14
+                                                color: Theme.withAlpha(Theme.primary, 0.15)
+                                                DIcon { anchors.centerIn: parent; name: "check_circle"; size: 15; color: Theme.primary }
+                                            }
+                                            StyledText { text: "Status"; font.pixelSize: Theme.fontSizeSmall; font.weight: Font.Medium; color: Theme.surfaceText }
+                                            Item { Layout.fillWidth: true }
+                                            Rectangle {
+                                                implicitWidth: stPillTxt.implicitWidth + 20
+                                                implicitHeight: 26
+                                                radius: 13
+                                                color: Theme.withAlpha(Theme.surfaceVariant, 0.35)
+                                                border.width: 1
+                                                border.color: Theme.withAlpha(Theme.primary, 0.25)
+                                                StyledText {
+                                                    id: stPillTxt
+                                                    anchors.centerIn: parent
+                                                    readonly property string stLower: String(root.ratingModalAnime.status || "COMPLETED").toLowerCase()
+                                                    text: stLower.charAt(0).toUpperCase() + stLower.slice(1)
+                                                    font.pixelSize: Theme.fontSizeSmall - 1
+                                                    font.weight: Font.Medium
+                                                    color: Theme.surfaceText
+                                                }
+                                            }
+                                        }
+
+                                        DRipple {
+                                            id: statusCardRip
+                                            anchors.fill: parent
+                                            cornerRadius: parent.radius
+                                            rippleColor: Theme.primary
+                                        }
+
+                                        MouseArea {
+                                            id: statusCardMA
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onPressed: mouse => statusCardRip.trigger(mouse.x, mouse.y)
+                                            onClicked: {
+                                                root.activeDatePicker = "";
+                                                root.ratingStatusMenuOpen = !root.ratingStatusMenuOpen;
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // 4. Start Date & End Date (Separated into 2 side-by-side grouped cards)
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: Theme.groupedListGap || 2
+
+                                    // Start Date
+                                    Item {
+                                        Layout.fillWidth: true
+                                        implicitHeight: 54
+                                        readonly property bool hovered: startDateMA.containsMouse || root.activeDatePicker === "start"
+
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            radius: parent.hovered ? 20 : 4
+                                            color: parent.hovered
+                                                ? Theme.withAlpha(root.isDarkTheme ? (Theme.surfaceContainerHighest || "#323232") : (Theme.surfaceContainerHigh || "#EAEAEF"), root.isDarkTheme ? 0.78 : 0.85)
+                                                : Theme.withAlpha(root.isDarkTheme ? (Theme.surfaceContainerHigh || "#242424") : (Theme.surfaceContainer || "#F3F3F6"), root.isDarkTheme ? 0.55 : 0.65)
+                                            border.width: parent.hovered ? 1.5 : 1
+                                            border.color: parent.hovered
+                                                ? Theme.primary
+                                                : (root.isDarkTheme ? Theme.withAlpha(Theme.outlineVariant || Theme.primary, 0.28) : Theme.withAlpha(Theme.surfaceText, 0.24))
+                                            scale: 1.0
+
+                                            Behavior on radius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                            Behavior on color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                            Behavior on border.color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                            Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 10
+                                                anchors.rightMargin: 10
+                                                spacing: 8
+                                                Rectangle {
+                                                    width: 28; height: 28; radius: 14
+                                                    color: Theme.withAlpha(Theme.primary, 0.15)
+                                                    DIcon { anchors.centerIn: parent; name: "calendar_today"; size: 14; color: Theme.primary }
+                                                }
+                                                StyledText { text: "Start"; font.pixelSize: Theme.fontSizeSmall; font.weight: Font.Medium; color: Theme.surfaceText }
+                                                Item { Layout.fillWidth: true }
+                                                StyledText {
+                                                    text: root.ratingModalAnime.startDate ? root.ratingModalAnime.startDate : "Select"
+                                                    font.pixelSize: Theme.fontSizeSmall - 1
+                                                    color: root.ratingModalAnime.startDate ? Theme.surfaceText : Theme.surfaceVariantText
+                                                }
+                                            }
+
+                                            DRipple {
+                                                id: startDateRip
+                                                anchors.fill: parent
+                                                cornerRadius: parent.radius
+                                                rippleColor: Theme.primary
+                                            }
+
+                                            MouseArea {
+                                                id: startDateMA
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onPressed: mouse => startDateRip.trigger(mouse.x, mouse.y)
+                                                onClicked: {
+                                                    root.activeDatePicker = (root.activeDatePicker === "start") ? "" : "start";
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // End Date
+                                    Item {
+                                        Layout.fillWidth: true
+                                        implicitHeight: 54
+                                        readonly property bool hovered: endDateMA.containsMouse || root.activeDatePicker === "end"
+
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            radius: parent.hovered ? 20 : 4
+                                            color: parent.hovered
+                                                ? Theme.withAlpha(root.isDarkTheme ? (Theme.surfaceContainerHighest || "#323232") : (Theme.surfaceContainerHigh || "#EAEAEF"), root.isDarkTheme ? 0.78 : 0.85)
+                                                : Theme.withAlpha(root.isDarkTheme ? (Theme.surfaceContainerHigh || "#242424") : (Theme.surfaceContainer || "#F3F3F6"), root.isDarkTheme ? 0.55 : 0.65)
+                                            border.width: parent.hovered ? 1.5 : 1
+                                            border.color: parent.hovered
+                                                ? Theme.primary
+                                                : (root.isDarkTheme ? Theme.withAlpha(Theme.outlineVariant || Theme.primary, 0.28) : Theme.withAlpha(Theme.surfaceText, 0.24))
+                                            scale: 1.0
+
+                                            Behavior on radius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                            Behavior on color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                            Behavior on border.color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                            Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 10
+                                                anchors.rightMargin: 10
+                                                spacing: 8
+                                                Rectangle {
+                                                    width: 28; height: 28; radius: 14
+                                                    color: Theme.withAlpha(Theme.primary, 0.15)
+                                                    DIcon { anchors.centerIn: parent; name: "event_available"; size: 14; color: Theme.primary }
+                                                }
+                                                StyledText { text: "End"; font.pixelSize: Theme.fontSizeSmall; font.weight: Font.Medium; color: Theme.surfaceText }
+                                                Item { Layout.fillWidth: true }
+                                                StyledText {
+                                                    text: root.ratingModalAnime.endDate ? root.ratingModalAnime.endDate : "Select"
+                                                    font.pixelSize: Theme.fontSizeSmall - 1
+                                                    color: root.ratingModalAnime.endDate ? Theme.surfaceText : Theme.surfaceVariantText
+                                                }
+                                            }
+
+                                            DRipple {
+                                                id: endDateRip
+                                                anchors.fill: parent
+                                                cornerRadius: parent.radius
+                                                rippleColor: Theme.primary
+                                            }
+
+                                            MouseArea {
+                                                id: endDateMA
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onPressed: mouse => endDateRip.trigger(mouse.x, mouse.y)
+                                                onClicked: {
+                                                    root.ratingStatusMenuOpen = false;
+                                                    root.activeDatePicker = (root.activeDatePicker === "end") ? "" : "end";
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // 5. Notes Card (Last)
+                                Item {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 54
+                                    readonly property bool hovered: notesCardMA.containsMouse || notesInput.activeFocus
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        topLeftRadius: parent.hovered ? 20 : 4
+                                        topRightRadius: parent.hovered ? 20 : 4
+                                        bottomLeftRadius: parent.hovered ? 20 : 14
+                                        bottomRightRadius: parent.hovered ? 20 : 14
+                                        color: parent.hovered
+                                            ? Theme.withAlpha(root.isDarkTheme ? (Theme.surfaceContainerHighest || "#323232") : (Theme.surfaceContainerHigh || "#EAEAEF"), root.isDarkTheme ? 0.78 : 0.85)
+                                            : Theme.withAlpha(root.isDarkTheme ? (Theme.surfaceContainerHigh || "#242424") : (Theme.surfaceContainer || "#F3F3F6"), root.isDarkTheme ? 0.55 : 0.65)
+                                        border.width: parent.hovered ? 1.5 : 1
+                                        border.color: parent.hovered
+                                            ? Theme.primary
+                                            : (root.isDarkTheme ? Theme.withAlpha(Theme.outlineVariant || Theme.primary, 0.28) : Theme.withAlpha(Theme.surfaceText, 0.24))
+                                        scale: 1.0
+
+                                        Behavior on topLeftRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on topRightRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on bottomLeftRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on bottomRightRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on border.color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                                        MouseArea { id: notesCardMA; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 10
+                                            anchors.rightMargin: 12
+                                            spacing: 10
+                                            Rectangle {
+                                                width: 28; height: 28; radius: 14
+                                                color: Theme.withAlpha(Theme.primary, 0.15)
+                                                DIcon { anchors.centerIn: parent; name: "edit_note"; size: 15; color: Theme.primary }
+                                            }
+                                            StyledText { text: "Notes"; font.pixelSize: Theme.fontSizeSmall; font.weight: Font.Medium; color: Theme.surfaceText }
+                                            TextInput {
+                                                id: notesInput
+                                                Layout.fillWidth: true
+                                                font.pixelSize: Theme.fontSizeSmall - 1
+                                                color: Theme.surfaceText
+                                                horizontalAlignment: TextInput.AlignRight
+                                                clip: true
+                                                text: root.ratingNotes
+                                                onTextChanged: root.ratingNotes = text
+                                                StyledText {
+                                                    anchors.fill: parent; horizontalAlignment: Text.AlignRight
+                                                    text: "Click to add a note"
+                                                    font.pixelSize: Theme.fontSizeSmall - 1
+                                                    color: Theme.surfaceVariantText
+                                                    visible: !notesInput.text && !notesInput.activeFocus
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Bottom M3E Grouped Segmented Action Buttons (matching header nav buttons)
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.topMargin: 4
+                                spacing: 6
+
+                                // Skip Button (Left segment)
+                                Item {
+                                    Layout.preferredWidth: 110
+                                    implicitHeight: 42
+                                    readonly property bool hovered: skipBtnMA.containsMouse
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        topLeftRadius: parent.hovered ? 21 : 12
+                                        bottomLeftRadius: parent.hovered ? 21 : 12
+                                        topRightRadius: parent.hovered ? 21 : 4
+                                        bottomRightRadius: parent.hovered ? 21 : 4
+                                        color: parent.hovered ? (Theme.surfaceContainerHighest || "#353535") : (Theme.surfaceContainerHigh || "#262626")
+                                        border.width: 1
+                                        border.color: parent.hovered ? Theme.primary : Theme.withAlpha(Theme.outlineVariant || Theme.primary, 0.25)
+                                        scale: skipBtnMA.pressed ? 0.96 : (parent.hovered ? 1.02 : 1.0)
+
+                                        Behavior on topLeftRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on bottomLeftRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on topRightRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on bottomRightRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on border.color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                                        DRipple {
+                                            id: skipBtnRip
+                                            anchors.fill: parent
+                                            cornerRadius: parent.topLeftRadius
+                                            rippleColor: Theme.primary
+                                        }
+
+                                        Row {
+                                            anchors.centerIn: parent
+                                            spacing: 6
+                                            DIcon { name: "close"; size: 16; color: Theme.surfaceText; anchors.verticalCenter: parent.verticalCenter }
+                                            StyledText { text: root.ratingModalAnime.isCompletionPrompt ? "Skip" : "Close"; font.pixelSize: Theme.fontSizeSmall; font.weight: Font.Medium; color: Theme.surfaceText; anchors.verticalCenter: parent.verticalCenter }
+                                        }
+
+                                        MouseArea {
+                                            id: skipBtnMA
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onPressed: mouse => skipBtnRip.trigger(mouse.x, mouse.y)
+                                            onClicked: root.dismissRatingModal()
+                                        }
+                                    }
+                                }
+
+                                // Submit Button (Right segment)
+                                Item {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 42
+                                    readonly property bool isEnabled: root.hasRatingModalChanges
+                                    readonly property bool hovered: isEnabled && submitBtnMA.containsMouse
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        topLeftRadius: parent.hovered ? 21 : 4
+                                        bottomLeftRadius: parent.hovered ? 21 : 4
+                                        topRightRadius: parent.hovered ? 21 : 12
+                                        bottomRightRadius: parent.hovered ? 21 : 12
+                                        color: parent.isEnabled
+                                            ? (parent.hovered ? Qt.lighter(Theme.primary, 1.08) : Theme.primary)
+                                            : Theme.withAlpha(Theme.surfaceVariant, 0.3)
+                                        opacity: parent.isEnabled ? 1.0 : 0.5
+                                        scale: submitBtnMA.pressed && parent.isEnabled ? 0.97 : (parent.hovered ? 1.015 : 1.0)
+
+                                        Behavior on topLeftRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on bottomLeftRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on topRightRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on bottomRightRadius { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                                        DRipple {
+                                            id: submitBtnRip
+                                            anchors.fill: parent
+                                            cornerRadius: parent.topRightRadius
+                                            rippleColor: Theme.onPrimary || "#FFFFFF"
+                                        }
+
+                                        Row {
+                                            anchors.centerIn: parent
+                                            spacing: 8
+                                            DIcon { name: "check"; size: 17; color: Theme.onPrimary || "#FFFFFF"; anchors.verticalCenter: parent.verticalCenter }
+                                            StyledText {
+                                                text: "Save"
+                                                font.pixelSize: Theme.fontSizeSmall
+                                                font.weight: Font.DemiBold
+                                                color: Theme.onPrimary || "#FFFFFF"
+                                                anchors.verticalCenter: parent.verticalCenter
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id: submitBtnMA
+                                            anchors.fill: parent
+                                            enabled: parent.parent.isEnabled
+                                            hoverEnabled: true
+                                            cursorShape: parent.parent.isEnabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                            onPressed: mouse => submitBtnRip.trigger(mouse.x, mouse.y)
+                                            onClicked: root.submitAnimeRating(root.ratingModalAnime.animeId, root.selectedRating, root.ratingNotes)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                // Click-outside catcher for Status Dropdown & Calendar Picker
+                MouseArea {
+                    anchors.fill: parent
+                    z: 95
+                    visible: root.activeDatePicker !== "" || root.ratingStatusMenuOpen
+                    onClicked: {
+                        root.activeDatePicker = "";
+                        root.ratingStatusMenuOpen = false;
+                    }
+                }
+
+                // Top-level Status Dropdown Overlay (z: 100, matching main widget statusPopup animation)
+                Rectangle {
+                    id: ratingStatusMenuOverlay
+                    visible: opacity > 0
+                    opacity: root.ratingStatusMenuOpen ? 1.0 : 0.0
+                    scale: root.ratingStatusMenuOpen ? 1.0 : 0.88
+                    z: 100
+                    anchors.right: parent.right
+                    anchors.rightMargin: 26
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 190
+                    implicitHeight: statusMenuCol.implicitHeight + 12
+                    radius: 14
+                    color: root.isDarkTheme ? (Theme.surfaceContainerHigh || "#242424") : (Theme.surface || "#FFFFFF")
+                    border.width: 1
+                    border.color: Theme.withAlpha(Theme.primary, root.isDarkTheme ? 0.40 : 0.28)
+
+                    Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutBack } }
+
+                    Column {
+                        id: statusMenuCol
+                        anchors.fill: parent
+                        anchors.margins: 6
+                        spacing: Theme.groupedListGap || 2
+                        Repeater {
+                            model: [
+                                { label: "Watching", status: "WATCHING", icon: "visibility", color: "#4CAF50" },
+                                { label: "Planning", status: "PLANNING", icon: "schedule", color: Theme.secondary },
+                                { label: "Completed", status: "COMPLETED", icon: "check_circle", color: Theme.primary },
+                                { label: "Paused", status: "PAUSED", icon: "pause_circle", color: Theme.warning || "#FFA726" },
+                                { label: "Dropped", status: "DROPPED", icon: "cancel", color: Theme.error },
+                                { label: "Unmark", status: "NONE", icon: "cancel", color: Theme.surfaceVariantText }
+                            ]
+                            Rectangle {
+                                width: statusMenuCol.width
+                                height: 34
+                                readonly property bool isFirst: index === 0
+                                readonly property bool isLast: index === 5
+                                readonly property bool hovered: stItemMA.containsMouse
+                                readonly property bool isActive: String(root.ratingModalAnime.status || "").toUpperCase() === modelData.status
+
+                                topLeftRadius: (hovered || isActive) ? 17 : (isFirst ? 12 : 4)
+                                topRightRadius: (hovered || isActive) ? 17 : (isFirst ? 12 : 4)
+                                bottomLeftRadius: (hovered || isActive) ? 17 : (isLast ? 12 : 4)
+                                bottomRightRadius: (hovered || isActive) ? 17 : (isLast ? 12 : 4)
+                                color: (hovered || isActive)
+                                    ? Theme.withAlpha(modelData.color, hovered ? (root.isDarkTheme ? 0.22 : 0.14) : (root.isDarkTheme ? 0.15 : 0.10))
+                                    : (root.isDarkTheme ? (Theme.surfaceContainerHigh || "#262626") : (Theme.surfaceContainer || "#F3F3F6"))
+                                border.width: (hovered || isActive) ? 1.5 : 1
+                                border.color: (hovered || isActive)
+                                    ? modelData.color
+                                    : (root.isDarkTheme ? Theme.withAlpha(Theme.outlineVariant || Theme.primary, 0.16) : Theme.withAlpha(Theme.outline || Theme.surfaceText, 0.14))
+
+                                Behavior on topLeftRadius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                Behavior on topRightRadius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                Behavior on bottomLeftRadius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                Behavior on bottomRightRadius { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                Behavior on color { ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                Behavior on border.color { ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
+
+                                DRipple {
+                                    id: stItemRip
+                                    anchors.fill: parent
+                                    cornerRadius: parent.topLeftRadius
+                                    rippleColor: modelData.color
+                                }
+
+                                Row {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 12
+                                    spacing: 10
+                                    DIcon { name: modelData.icon; size: 15; color: modelData.color; anchors.verticalCenter: parent.verticalCenter }
+                                    StyledText {
+                                        text: modelData.label
+                                        font.pixelSize: Theme.fontSizeSmall
+                                        font.weight: parent.parent.hovered ? Font.DemiBold : Font.Normal
+                                        color: Theme.surfaceText
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+                                }
+                                MouseArea {
+                                    id: stItemMA; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onPressed: mouse => stItemRip.trigger(mouse.x, mouse.y)
+                                    onClicked: {
+                                        root.ratingModalAnime = Object.assign({}, root.ratingModalAnime, { status: modelData.status });
+                                        root.ratingStatusMenuOpen = false;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Top-level Calendar Picker Overlay (z: 100, aligned above Start/End cards)
+                Rectangle {
+                    visible: root.activeDatePicker !== ""
+                    z: 100
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 132
+                    anchors.right: parent.right
+                    anchors.rightMargin: root.activeDatePicker === "start" ? 215 : 26
+                    width: 260
+                    implicitHeight: calCol.implicitHeight + 16
+                    radius: 16
+                    color: root.isDarkTheme ? (Theme.surfaceContainerHigh || "#242424") : (Theme.surface || "#FFFFFF")
+                    border.width: 1
+                    border.color: Theme.withAlpha(Theme.primary, root.isDarkTheme ? 0.45 : 0.30)
+
+                    ColumnLayout {
+                        id: calCol
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 6
+
+                        StyledText {
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            text: root.activeDatePicker === "start" ? "Select Start Date" : "Select End Date"
+                            font.pixelSize: 11
+                            font.weight: Font.Bold
+                            color: Theme.primary
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Rectangle {
+                                width: 26; height: 26; radius: 13
+                                color: calPrevMA.containsMouse ? Theme.withAlpha(Theme.primary, 0.2) : "transparent"
+                                DIcon { anchors.centerIn: parent; name: "chevron_left"; size: 16; color: Theme.surfaceText }
+                                MouseArea {
+                                    id: calPrevMA; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (root.calMonth === 0) { root.calMonth = 11; root.calYear -= 1; }
+                                        else { root.calMonth -= 1; }
+                                    }
+                                }
+                            }
+                            StyledText {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
+                                text: Qt.formatDate(new Date(root.calYear, root.calMonth, 1), "MMMM yyyy")
+                                font.pixelSize: Theme.fontSizeSmall
+                                font.weight: Font.DemiBold
+                                color: Theme.surfaceText
+                            }
+                            Rectangle {
+                                width: 26; height: 26; radius: 13
+                                color: calNextMA.containsMouse ? Theme.withAlpha(Theme.primary, 0.2) : "transparent"
+                                DIcon { anchors.centerIn: parent; name: "chevron_right"; size: 16; color: Theme.surfaceText }
+                                MouseArea {
+                                    id: calNextMA; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (root.calMonth === 11) { root.calMonth = 0; root.calYear += 1; }
+                                        else { root.calMonth += 1; }
+                                    }
+                                }
+                            }
+                        }
+
+                        Grid {
+                            Layout.fillWidth: true
+                            columns: 7
+                            spacing: 2
+                            Repeater {
+                                model: new Date(root.calYear, root.calMonth + 1, 0).getDate()
+                                Rectangle {
+                                    width: 32; height: 28; radius: 14
+                                    color: dayMA.containsMouse ? Theme.primary : "transparent"
+                                    DRipple { id: dayRip; anchors.fill: parent; cornerRadius: 14; rippleColor: Theme.onPrimary || "#FFFFFF" }
+                                    StyledText {
+                                        anchors.centerIn: parent
+                                        text: String(index + 1)
+                                        font.pixelSize: 11
+                                        color: dayMA.containsMouse ? (Theme.onPrimary || "#FFFFFF") : Theme.surfaceText
+                                    }
+                                    MouseArea {
+                                        id: dayMA; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onPressed: mouse => dayRip.trigger(mouse.x, mouse.y)
+                                        onClicked: {
+                                            var mStr = ("0" + (root.calMonth + 1)).slice(-2);
+                                            var dStr = ("0" + (index + 1)).slice(-2);
+                                            var picked = root.calYear + "-" + mStr + "-" + dStr;
+                                            if (root.activeDatePicker === "start") {
+                                                root.ratingModalAnime = Object.assign({}, root.ratingModalAnime, { startDate: picked });
+                                            } else {
+                                                root.ratingModalAnime = Object.assign({}, root.ratingModalAnime, { endDate: picked });
+                                            }
+                                            root.activeDatePicker = "";
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

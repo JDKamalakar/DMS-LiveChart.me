@@ -441,8 +441,8 @@ def get_livechart_data(date_str, browser_type="firefox", include_all_statuses=Fa
         html = response.read().decode('utf-8')
         soup = BeautifulSoup(html, 'html.parser')
 
-        # Extract user library (active watched count) via GraphQL if authenticated session is present
-        user_library_map = {} # databaseId -> (status, episodesWatched)
+        # Extract user library (active watched count & rating) via GraphQL if authenticated session is present
+        user_library_map = {} # databaseId -> (status, episodesWatched, rating)
         try:
             csrf_meta = soup.find('meta', {'name': 'csrf-token+graphql'}) or soup.find('meta', {'name': 'csrf-token'})
             csrf_token = csrf_meta['content'] if csrf_meta else ''
@@ -453,16 +453,17 @@ def get_livechart_data(date_str, browser_type="firefox", include_all_statuses=Fa
                     "query": """query {
                       viewer {
                         w: library(status: { in: [WATCHING, REWATCHING] }, first: 100) {
-                          nodes { status episodesWatched anime { databaseId } }
+                          nodes { status episodesWatched rating startedAt finishedAt notes anime { databaseId } }
                         }
                         p: library(status: { in: [PLANNING, CONSIDERING] }, first: 100) {
-                          nodes { status episodesWatched anime { databaseId } }
+                          nodes { status episodesWatched rating startedAt finishedAt notes anime { databaseId } }
                         }
                         o: library(status: { in: [PAUSED, DROPPED, SKIPPING] }, first: 100) {
-                          nodes { status episodesWatched anime { databaseId } }
+                          nodes { status episodesWatched rating startedAt finishedAt notes anime { databaseId } }
                         }
                         c: library(status: { in: [COMPLETED] }, first: 100) {
-                          nodes { status episodesWatched anime { databaseId } }
+                          pageInfo { hasNextPage endCursor }
+                          nodes { status episodesWatched rating startedAt finishedAt notes anime { databaseId } }
                         }
                       }
                     }"""
@@ -476,18 +477,77 @@ def get_livechart_data(date_str, browser_type="firefox", include_all_statuses=Fa
                         'X-CSRF-Token': csrf_token
                     }
                 )
+                completed_page_info = None
                 with opener.open(lib_req, timeout=10) as l_resp:
                     l_data = json.loads(l_resp.read().decode('utf-8'))
-                    for group_data in l_data.get('data', {}).get('viewer', {}).values():
+                    viewer_data = l_data.get('data', {}).get('viewer', {}) or {}
+                    for group_key, group_data in viewer_data.items():
                         if not group_data:
                             continue
+                        if group_key == 'c':
+                            completed_page_info = group_data.get('pageInfo')
                         for n in group_data.get('nodes', []):
                             db_id = n.get('anime', {}).get('databaseId')
                             if db_id:
                                 try:
-                                    user_library_map[int(db_id)] = (n.get('status', '').lower(), int(n.get('episodesWatched', 0)))
+                                    r_val = n.get('rating')
+                                    user_library_map[int(db_id)] = (
+                                        n.get('status', '').lower(),
+                                        int(n.get('episodesWatched', 0)),
+                                        int(r_val) if r_val is not None else None,
+                                        n.get('startedAt') or "",
+                                        n.get('finishedAt') or "",
+                                        n.get('notes') or ""
+                                    )
                                 except (ValueError, TypeError):
                                     pass
+
+                # Paginate remaining COMPLETED entries if user has > 100 completed anime
+                page_guard = 0
+                while completed_page_info and completed_page_info.get('hasNextPage') and completed_page_info.get('endCursor') and page_guard < 20:
+                    page_guard += 1
+                    cursor = completed_page_info.get('endCursor')
+                    page_query = {
+                        "query": """query($after: String) {
+                          viewer {
+                            c: library(status: { in: [COMPLETED] }, first: 100, after: $after) {
+                              pageInfo { hasNextPage endCursor }
+                              nodes { status episodesWatched rating startedAt finishedAt notes anime { databaseId } }
+                            }
+                          }
+                        }""",
+                        "variables": {"after": cursor}
+                    }
+                    page_req = urllib.request.Request(
+                        'https://www.livechart.me/graphql',
+                        data=json.dumps(page_query).encode('utf-8'),
+                        headers={
+                            'User-Agent': user_agent,
+                            'Content-Type': 'application/json',
+                            'X-CSRF-Token': csrf_token
+                        }
+                    )
+                    completed_page_info = None
+                    with opener.open(page_req, timeout=10) as p_resp:
+                        p_data = json.loads(p_resp.read().decode('utf-8'))
+                        c_data = (p_data.get('data', {}).get('viewer', {}) or {}).get('c')
+                        if c_data:
+                            completed_page_info = c_data.get('pageInfo')
+                            for n in c_data.get('nodes', []):
+                                db_id = n.get('anime', {}).get('databaseId')
+                                if db_id:
+                                    try:
+                                        r_val = n.get('rating')
+                                        user_library_map[int(db_id)] = (
+                                            n.get('status', '').lower(),
+                                            int(n.get('episodesWatched', 0)),
+                                            int(r_val) if r_val is not None else None,
+                                            n.get('startedAt') or "",
+                                            n.get('finishedAt') or "",
+                                            n.get('notes') or ""
+                                        )
+                                    except (ValueError, TypeError):
+                                        pass
         except Exception as e:
             print(f"DEBUG: GraphQL library fetch skipped: {e}", file=sys.stderr)
 
@@ -592,10 +652,18 @@ def get_livechart_data(date_str, browser_type="firefox", include_all_statuses=Fa
                     # Library status & watch progress
                     block_aid = int(aid_str) if aid_str.isdigit() else None
                     user_episodes_watched = None
+                    user_rating = None
+                    user_started_at = ""
+                    user_finished_at = ""
+                    user_notes = ""
                     if block_aid and block_aid in user_library_map:
-                        g_status, g_watched = user_library_map[block_aid]
+                        g_status, g_watched, g_rating, g_started, g_finished, g_notes = user_library_map[block_aid]
                         library_status = g_status
                         user_episodes_watched = g_watched
+                        user_rating = g_rating
+                        user_started_at = g_started
+                        user_finished_at = g_finished
+                        user_notes = g_notes
                     else:
                         library_status = art.get('data-library-status', '').strip() or 'none'
 
@@ -607,10 +675,10 @@ def get_livechart_data(date_str, browser_type="firefox", include_all_statuses=Fa
 
                     card_ep_num = int(ep_match.group(1)) if ep_match else 0
                     is_watched = False
-                    if user_episodes_watched is not None and card_ep_num > 0:
-                        is_watched = (card_ep_num <= user_episodes_watched)
-                    elif library_status == "completed":
+                    if library_status == "completed":
                         is_watched = True
+                    elif user_episodes_watched is not None and card_ep_num > 0:
+                        is_watched = (card_ep_num <= user_episodes_watched)
 
                     user_target_ep = (user_episodes_watched + 1) if user_episodes_watched is not None else (card_ep_num if not is_watched else 0)
                     current_progress = user_episodes_watched if user_episodes_watched is not None else 0
@@ -654,7 +722,11 @@ def get_livechart_data(date_str, browser_type="firefox", include_all_statuses=Fa
                             "currentProgress": current_progress,
                             "progressTarget": progress_target,
                             "cardEpisode": card_ep_num,
-                            "totalEpisodes": total_episodes
+                            "totalEpisodes": total_episodes,
+                            "userRating": user_rating,
+                            "startedAt": user_started_at,
+                            "finishedAt": user_finished_at,
+                            "notes": user_notes
                         })
             else:
                 slots = daily_section.find_all('div', class_='lc-timetable-timeslot')
@@ -844,10 +916,18 @@ def get_livechart_data(date_str, browser_type="firefox", include_all_statuses=Fa
                             pass
                     
                     user_episodes_watched = None
+                    user_rating = None
+                    user_started_at = ""
+                    user_finished_at = ""
+                    user_notes = ""
                     if block_aid and block_aid in user_library_map:
-                        g_status, g_watched = user_library_map[block_aid]
+                        g_status, g_watched, g_rating, g_started, g_finished, g_notes = user_library_map[block_aid]
                         library_status = g_status
                         user_episodes_watched = g_watched
+                        user_rating = g_rating
+                        user_started_at = g_started
+                        user_finished_at = g_finished
+                        user_notes = g_notes
                     else:
                         # Priority 1: data-library-status attribute directly on the anime block div
                         library_status = block.get('data-library-status', '').strip()
@@ -920,10 +1000,10 @@ def get_livechart_data(date_str, browser_type="firefox", include_all_statuses=Fa
                     # Determine if the currently scheduled episode is considered "watched"
                     is_watched = False
                     
-                    if user_episodes_watched is not None and card_ep_num > 0:
-                        is_watched = (card_ep_num <= user_episodes_watched)
-                    elif library_status == "completed":
+                    if library_status == "completed":
                         is_watched = True
+                    elif user_episodes_watched is not None and card_ep_num > 0:
+                        is_watched = (card_ep_num <= user_episodes_watched)
                     else:
                         for btn in block.find_all('button', class_='lc-tt-progress-button'):
                             classes = " ".join(btn.get('class', [])).lower()
@@ -985,7 +1065,11 @@ def get_livechart_data(date_str, browser_type="firefox", include_all_statuses=Fa
                             "currentProgress": current_progress,
                             "progressTarget": progress_target,
                             "cardEpisode": card_ep_num,
-                            "totalEpisodes": total_episodes
+                            "totalEpisodes": total_episodes,
+                            "userRating": user_rating,
+                            "startedAt": user_started_at,
+                            "finishedAt": user_finished_at,
+                            "notes": user_notes
                         })
             
             day_name_map = {
@@ -1022,9 +1106,9 @@ def get_livechart_data(date_str, browser_type="firefox", include_all_statuses=Fa
         sys.stdout.flush()
         sys.exit(1)
 
-def update_library_entry(anime_id, episodes_watched=None, status=None, browser_type="firefox", started_at=None, finished_at=None):
+def update_library_entry(anime_id, episodes_watched=None, status=None, browser_type="firefox", started_at=None, finished_at=None, rating=None, notes=None):
     """
-    Update watch progress and/or status for an anime via LiveChart's GraphQL mutation.
+    Update watch progress, status, and/or rating for an anime via LiveChart's GraphQL mutation.
     Accepts:
       anime_id: ID of the anime
       episodes_watched: integer episode count (or None)
@@ -1032,6 +1116,7 @@ def update_library_entry(anime_id, episodes_watched=None, status=None, browser_t
       browser_type: browser to extract session cookies from
       started_at: 'YYYY-MM-DD' start date (or None)
       finished_at: 'YYYY-MM-DD' finish date (or None)
+      rating: integer 1..10 (or None)
     """
     try:
         cookie_header = extract_cookie_header(browser_type)
@@ -1054,6 +1139,7 @@ def update_library_entry(anime_id, episodes_watched=None, status=None, browser_t
               rating
               startedAt
               finishedAt
+              notes
             }
             problems {
               ... on Problem {
@@ -1074,6 +1160,10 @@ def update_library_entry(anime_id, episodes_watched=None, status=None, browser_t
             attributes["startedAt"] = str(started_at)
         if finished_at:
             attributes["finishedAt"] = str(finished_at)
+        if rating is not None:
+            attributes["rating"] = int(rating)
+        if notes is not None:
+            attributes["notes"] = "" if str(notes) == "__CLEAR__" else str(notes).strip()
 
         payload = {
             "query": mutation,
@@ -1165,16 +1255,54 @@ if __name__ == "__main__":
         # Check dependencies before doing anything else
         check_dependencies()
         
+        # Check for --check-auth action:
+        # e.g.: fetch_livechart.py --check-auth [browser]
+        if len(sys.argv) > 1 and sys.argv[1] == "--check-auth":
+            browser = sys.argv[2] if len(sys.argv) > 2 else "firefox"
+            cookie_header = extract_cookie_header(browser)
+            if not cookie_header or '__Host-livechart_session' not in cookie_header:
+                print(json.dumps({"loggedIn": False, "username": ""}))
+                sys.exit(0)
+            username = ""
+            try:
+                ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+                tok_req = urllib.request.Request('https://www.livechart.me/schedule', headers={'User-Agent': ua, 'Cookie': cookie_header})
+                with urllib.request.urlopen(tok_req, timeout=10) as t_resp:
+                    t_html = t_resp.read().decode('utf-8', errors='ignore')
+                    m_tok = re.search(r'<meta[^>]+name=[\'"]csrf-token\+graphql[\'"][^>]+content=[\'"]([^\'"]+)[\'"]', t_html) or re.search(r'<meta[^>]+name=[\'"]csrf-token[\'"][^>]+content=[\'"]([^\'"]+)[\'"]', t_html)
+                    if m_tok:
+                        g_req = urllib.request.Request(
+                            'https://www.livechart.me/graphql',
+                            data=json.dumps({"query": "query { viewer { username } }"}).encode('utf-8'),
+                            headers={'User-Agent': ua, 'Content-Type': 'application/json', 'Cookie': cookie_header, 'X-CSRF-Token': m_tok.group(1)}
+                        )
+                        with urllib.request.urlopen(g_req, timeout=10) as g_resp:
+                            g_data = json.loads(g_resp.read().decode('utf-8'))
+                            username = (g_data.get('data', {}).get('viewer') or {}).get('username') or ""
+            except Exception:
+                pass
+            print(json.dumps({"loggedIn": True, "username": username}))
+            sys.exit(0)
+        # Check for --rate action:
+        # e.g.: fetch_livechart.py --rate <anime_id> <rating> [browser] [notes]
+        if len(sys.argv) > 1 and sys.argv[1] == "--rate":
+            anime_id = sys.argv[2] if len(sys.argv) > 2 else ""
+            rating_val = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] != "null" else None
+            browser = sys.argv[4] if len(sys.argv) > 4 else "firefox"
+            notes_val = sys.argv[5] if len(sys.argv) > 5 and sys.argv[5] != "null" else None
+            update_library_entry(anime_id, None, None, browser, None, None, rating_val, notes_val)
         # Check for --update action:
-        # e.g.: fetch_livechart.py --update <anime_id> <episodes_watched> [status] [browser] [started_at] [finished_at]
-        if len(sys.argv) > 1 and sys.argv[1] == "--update":
+        # e.g.: fetch_livechart.py --update <anime_id> <episodes_watched> [status] [browser] [started_at] [finished_at] [rating] [notes]
+        elif len(sys.argv) > 1 and sys.argv[1] == "--update":
             anime_id = sys.argv[2] if len(sys.argv) > 2 else ""
             episodes_watched = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] != "null" else None
             status = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] != "null" else None
             browser = sys.argv[5] if len(sys.argv) > 5 else "firefox"
             started_at = sys.argv[6] if len(sys.argv) > 6 and sys.argv[6] != "null" else None
             finished_at = sys.argv[7] if len(sys.argv) > 7 and sys.argv[7] != "null" else None
-            update_library_entry(anime_id, episodes_watched, status, browser, started_at, finished_at)
+            rating_val = sys.argv[8] if len(sys.argv) > 8 and sys.argv[8] != "null" else None
+            notes_val = sys.argv[9] if len(sys.argv) > 9 and sys.argv[9] != "null" else None
+            update_library_entry(anime_id, episodes_watched, status, browser, started_at, finished_at, rating_val, notes_val)
         else:
             date = sys.argv[1] if len(sys.argv) > 1 else "2026-03-01"
             browser = sys.argv[2] if len(sys.argv) > 2 else "firefox"

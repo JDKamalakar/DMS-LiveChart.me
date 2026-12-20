@@ -25,13 +25,14 @@ Elegant implementation of the LiveChart.me Dankbar widget and slide-out panel, s
 <div align="left">
 
 * **Real-time Tracking**: Seamless integration of LiveChart.me seasonal schedules directly into your shell.
-* **Dankbar Integration**: Clean, minimal status bar indicators that keep you informed about upcoming episodes.
-* **Interactive Episode Progress & Watch Tracking**: Mark episodes watched directly from anime cards, increment progress, update statuses (Watching, Planning, Considering, Completed, Paused, Dropped), and synchronize locally and remotely.
+* **Dankbar Integration**: Clean, minimal status bar indicators that keep you informed about upcoming episodes, with smart **Dynamic** mode that stays on available upcoming or recent shows without flashing empty states, strictly respecting your active filters.
+* **Interactive Episode Progress & Watch Tracking**: Mark episodes watched directly from anime cards without resetting scroll, increment progress, update statuses (Watching, Planning, Completed, Paused, Dropped, Unmark), and synchronize locally and remotely.
+* **Completion Rating & Entry Editor Modal**: M3E compositor-blurred modal that prompts for a 1–10 rating when an anime turns `Completed` (toggleable in Settings), and can be opened anytime by **right-clicking** any anime card to edit progress, 1–10 rating, status, start/end dates (with calendar picker), and notes.
 * **Sync Conflict & Discrepancy Manager**: Dedicated compositor-blurred modal dialog detecting desyncs between locally tracked progress and remote website states, with filter tabs (Episode Desync, Status Changed, All), live marquee titles, and one-click ignore actions.
 * **Custom Schedule Status Filters**: Independent status filter toggle and customizable 2-column visibility grid to view specific statuses (even if excluded in your LiveChart.me website settings).
 * **Local Fallback & Backup Records**: Persistent local history storage protecting your watch history and progress from external server overwrites.
-* **Vector SVG Streaming Icons**: Crisp, bundled vector SVG icons for top anime streaming platforms (Crunchyroll, Netflix, HiDive, Disney+, Hulu, Prime Video, YouTube, etc.) with dark/light mode adaptability.
-* **System Dependencies & Diagnostics**: Built-in inspector in Settings checking Python 3 and required packages (`beautifulsoup4`, `browser-cookie3`, `keyring`) with copyable installation commands.
+* **Vector SVG & Regional Streaming Icons**: Crisp, bundled vector SVG and high-res icons for top anime streaming platforms (Crunchyroll, Netflix, HiDive, Disney+, Hulu, Prime Video, YouTube, Muse Asia/India, Ani-One, JioHotstar, etc.) with dark/light mode adaptability.
+* **System Dependencies & Account Diagnostics**: Built-in inspector in Settings checking Python 3, required packages (`beautifulsoup4`, `browser-cookie3`, `keyring`), and your LiveChart.me login status/username in the selected browser.
 * **Premium Pop-up UI**: A modernized, material-style interface with fluid animations, dynamic headers, and card-based layouts.
 * **Material Aesthetics**: Native Dank Material Shell tokens, segmented first/mid/last button groups, and smooth spring physics.
 
